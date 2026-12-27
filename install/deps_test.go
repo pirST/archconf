@@ -1,4 +1,4 @@
-package aur
+package install
 
 import "testing"
 
@@ -51,5 +51,36 @@ func TestSatisfiesPackage(t *testing.T) {
 					tt.dep, tt.pkgName, tt.version, tt.provides, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestFindSatisfier(t *testing.T) {
+	pkgs := []repoPkg{
+		{Name: "foo", Version: "1.0-1"},
+		{Name: "virt-provider", Version: "2.0-1", Provides: []string{"virt=2"}},
+	}
+	if got := findSatisfier(pkgs, "foo>=1"); got == nil || got.Name != "foo" {
+		t.Fatalf("findSatisfier(foo>=1) = %+v, want foo", got)
+	}
+	if got := findSatisfier(pkgs, "virt>=2"); got == nil || got.Name != "virt-provider" {
+		t.Fatalf("findSatisfier(virt>=2) = %+v, want virt-provider", got)
+	}
+	if got := findSatisfier(pkgs, "foo>=2"); got != nil {
+		t.Fatalf("findSatisfier(foo>=2) = %+v, want nil", got)
+	}
+}
+
+func TestValidPackageName(t *testing.T) {
+	valid := []string{"spotify", "visual-studio-code-bin", "lib32-glibc", "foo@bar", "pkg_name", "pkg+git", "pipes.sh"}
+	for _, name := range valid {
+		if !validPackageName(name) {
+			t.Errorf("validPackageName(%q) = false, want true", name)
+		}
+	}
+	invalid := []string{"", ".", "..", "-foo", "--", "../etc", "foo/bar", "foo bar", "foo;rm", "foo\nbar"}
+	for _, name := range invalid {
+		if validPackageName(name) {
+			t.Errorf("validPackageName(%q) = true, want false", name)
+		}
 	}
 }

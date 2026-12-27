@@ -2,9 +2,12 @@ package ui
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestConfirm(t *testing.T) {
@@ -43,6 +46,22 @@ func TestConfirmReprompts(t *testing.T) {
 	if !strings.Contains(out.String(), "Please answer yes or no.") {
 		t.Fatalf("stdout = %q", out.String())
 	}
+}
+
+func TestConfirmContextCanceled(t *testing.T) {
+	pr, pw := io.Pipe()
+	defer pr.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		cancel()
+	}()
+
+	ok, err := ConfirmContext(ctx, io.Discard, pr)
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("ConfirmContext() = %v, %v; want false, context.Canceled", ok, err)
+	}
+	_ = pw.Close()
 }
 
 func TestReadLineDoesNotOverRead(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"time"
 )
 
 // euid and lookPath are variables so tests can replace them.
@@ -50,6 +51,11 @@ func RunRoot(ctx context.Context, name string, args []string, stdout, stderr io.
 	}
 
 	cmd := exec.CommandContext(ctx, command, commandArgs...)
+	// Give sudo/pacman a chance to handle SIGINT and terminate their own
+	// children instead of being SIGKILLed immediately by the default
+	// CommandContext cancellation.
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {

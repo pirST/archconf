@@ -1,4 +1,4 @@
-package aur
+package install
 
 import (
 	"strings"
@@ -88,4 +88,17 @@ func satisfiesPackage(dep, name, version string, provides []string) bool {
 
 func satisfiesAUR(dep string, pkg *aurinfo.Pkg) bool {
 	return satisfiesPackage(dep, pkg.Name, pkg.Version, pkg.Provides)
+}
+
+// findSatisfier returns the first package in pkgs that satisfies dep, or nil.
+// It mirrors libalpm's FindSatisfier for the packages already selected in a
+// plan.
+func findSatisfier(pkgs []repoPkg, dep string) *repoPkg {
+	for i := range pkgs {
+		p := &pkgs[i]
+		if satisfiesPackage(dep, p.Name, p.Version, p.Provides) {
+			return p
+		}
+	}
+	return nil
 }

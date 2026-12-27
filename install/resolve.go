@@ -1,4 +1,4 @@
-package aur
+package install
 
 import (
 	"context"
@@ -9,104 +9,14 @@ import (
 	"strings"
 
 	aurinfo "github.com/Jguer/aur"
-	alpm "github.com/Jguer/dyalpm"
-
-	"archconf/internal/pacman"
 )
 
 var errAURNotFound = errors.New("not found in AUR")
 
-// repoCatalog is the part of the pacman backend used to resolve repository
-// packages and to inspect built package files.
-type repoCatalog interface {
-	Close() error
-	LocalSatisfier(dep string) bool
-	InstalledVersion(name string) (string, bool)
-	SyncSatisfier(dep string) (repoPkg, bool)
-	RepoTarget(target string) (pkgs []repoPkg, found bool, err error)
-	PackageFileName(file string) (string, error)
-}
-
-// repoPkg is a repository package reduced to the data needed for resolution.
-type repoPkg struct {
-	Name     string
-	Version  string
-	Repo     string
-	Depends  []string
-	Provides []string
-	Size     int64
-	ISize    int64
-}
-
-func repoPkgFromAlpm(pkg alpm.Package) repoPkg {
-	result := repoPkg{
-		Name:    pkg.Name(),
-		Version: pkg.Version(),
-		Size:    pkg.Size(),
-		ISize:   pkg.ISize(),
-	}
-	if db := pkg.DB(); db != nil {
-		result.Repo = db.Name()
-	}
-	for _, dep := range pkg.Depends() {
-		result.Depends = append(result.Depends, dep.String())
-	}
-	for _, provide := range pkg.Provides() {
-		result.Provides = append(result.Provides, provide.String())
-	}
-	return result
-}
-
-// pacmanRepo adapts the libalpm backend to repoCatalog.
-type pacmanRepo struct {
-	backend *pacman.Backend
-}
-
-func (r pacmanRepo) Close() error {
-	return r.backend.Close()
-}
-
-func (r pacmanRepo) LocalSatisfier(dep string) bool {
-	return r.backend.LocalSatisfier(dep)
-}
-
-func (r pacmanRepo) InstalledVersion(name string) (string, bool) {
-	pkg, ok := r.backend.InstalledPackage(name)
-	if !ok {
-		return "", false
-	}
-	return pkg.Version(), true
-}
-
-func (r pacmanRepo) SyncSatisfier(dep string) (repoPkg, bool) {
-	pkg := r.backend.SyncSatisfier(dep)
-	if pkg == nil {
-		return repoPkg{}, false
-	}
-	return repoPkgFromAlpm(pkg), true
-}
-
-func (r pacmanRepo) RepoTarget(target string) ([]repoPkg, bool, error) {
-	pkgs, err := r.backend.RepoTarget(target)
-	if errors.Is(err, pacman.ErrTargetNotFound) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	result := make([]repoPkg, 0, len(pkgs))
-	for _, pkg := range pkgs {
-		result = append(result, repoPkgFromAlpm(pkg))
-	}
-	return result, true, nil
-}
-
-func (r pacmanRepo) PackageFileName(file string) (string, error) {
-	pkg, err := r.backend.LoadPackageFile(file)
-	if err != nil {
-		return "", err
-	}
-	return pkg.Name(), nil
+// aurClient is the part of the AUR RPC client used by the resolver.
+type aurClient interface {
+	Info(ctx context.Context, pkgs []string) ([]aurinfo.Pkg, error)
+	Search(ctx context.Context, query string, by aurinfo.By) ([]aurinfo.Pkg, error)
 }
 
 type source int
@@ -147,22 +57,6 @@ type buildUnit struct {
 	Names []string
 }
 
-type plan struct {
-	Targets      []*pkg
-	Dependencies []*pkg
-	BuildOrder   []buildUnit
-}
-
-func (p *plan) empty() bool {
-	return len(p.Targets) == 0 && len(p.Dependencies) == 0
-}
-
-// aurClient is the part of the AUR RPC client used by the resolver.
-type aurClient interface {
-	Info(ctx context.Context, pkgs []string) ([]aurinfo.Pkg, error)
-	Search(ctx context.Context, query string, by aurinfo.By) ([]aurinfo.Pkg, error)
-}
-
 type resolver struct {
 	ctx        context.Context
 	repo       repoCatalog
@@ -179,6 +73,10 @@ type resolver struct {
 	// repository package with the same name exists. Dependencies still prefer
 	// repository packages.
 	forceAUR bool
+	// noUpgrade installs missing packages only: installed targets and
+	// installed dependencies are not updated even when a newer version is
+	// available.
+	noUpgrade bool
 }
 
 func newResolver(ctx context.Context, repo repoCatalog, client aurClient, stderr io.Writer) *resolver {
@@ -194,7 +92,7 @@ func newResolver(ctx context.Context, repo repoCatalog, client aurClient, stderr
 }
 
 // resolve builds the installation plan for the given targets.
-func (r *resolver) resolve(targets []string) (*plan, error) {
+func (r *resolver) resolve(targets []string) (*aurPlan, error) {
 	for _, target := range targets {
 		if err := r.addTarget(target); err != nil {
 			return nil, err
@@ -210,6 +108,14 @@ func (r *resolver) resolve(targets []string) (*plan, error) {
 				continue
 			}
 			if pkg, ok := r.repo.SyncSatisfier(dep); ok {
+				if r.noUpgrade {
+					if version, installed := r.repo.InstalledVersion(pkg.Name); installed {
+						r.addMissing(fmt.Sprintf(
+							"dependency %s (installed %s) required by %s is not satisfied and --no-upgrade forbids upgrading %s",
+							dep, version, current.Name, pkg.Name))
+						continue
+					}
+				}
 				r.addRepo(pkg, false)
 				continue
 			}
@@ -220,6 +126,14 @@ func (r *resolver) resolve(targets []string) (*plan, error) {
 			}
 			if err != nil {
 				return nil, err
+			}
+			if r.noUpgrade {
+				if version, installed := r.repo.InstalledVersion(info.Name); installed {
+					r.addMissing(fmt.Sprintf(
+						"dependency %s (installed %s) required by %s is not satisfied and --no-upgrade forbids upgrading %s",
+						dep, version, current.Name, info.Name))
+					continue
+				}
 			}
 			r.addAUR(info, false)
 		}
@@ -238,7 +152,7 @@ func (r *resolver) resolve(targets []string) (*plan, error) {
 		return r.deps[i].Name < r.deps[j].Name
 	})
 
-	return &plan{
+	return &aurPlan{
 		Targets:      r.targets,
 		Dependencies: r.deps,
 		BuildOrder:   order,
@@ -326,9 +240,20 @@ func (r *resolver) addTarget(target string) error {
 		}
 		if found {
 			for _, rp := range pkgs {
-				if version, ok := r.repo.InstalledVersion(rp.Name); ok && version == rp.Version {
-					fmt.Fprintf(r.stderr, "warning: %s is up to date -- skipping\n", rp.Name)
-					continue
+				version, installed := r.repo.InstalledVersion(rp.Name)
+				if installed {
+					if r.noUpgrade {
+						fmt.Fprintf(r.stderr, "warning: %s is already installed (%s) -- skipping (--no-upgrade)\n", rp.Name, version)
+						continue
+					}
+					if version == rp.Version {
+						fmt.Fprintf(r.stderr, "warning: %s is up to date -- skipping\n", rp.Name)
+						continue
+					}
+					if compareVersions(version, rp.Version) > 0 {
+						fmt.Fprintf(r.stderr, "warning: %s local version (%s) is newer than repository version (%s) -- skipping\n", rp.Name, version, rp.Version)
+						continue
+					}
 				}
 				r.addRepo(rp, true)
 			}
@@ -340,9 +265,19 @@ func (r *resolver) addTarget(target string) error {
 	if err != nil {
 		return err
 	}
-	if version, ok := r.repo.InstalledVersion(info.Name); ok && version == info.Version {
-		fmt.Fprintf(r.stderr, "warning: %s is up to date -- skipping\n", info.Name)
-		return nil
+	if version, installed := r.repo.InstalledVersion(info.Name); installed {
+		if r.noUpgrade {
+			fmt.Fprintf(r.stderr, "warning: %s is already installed (%s) -- skipping (--no-upgrade)\n", info.Name, version)
+			return nil
+		}
+		if version == info.Version {
+			fmt.Fprintf(r.stderr, "warning: %s is up to date -- skipping\n", info.Name)
+			return nil
+		}
+		if compareVersions(version, info.Version) > 0 {
+			fmt.Fprintf(r.stderr, "warning: %s local version (%s) is newer than AUR version (%s) -- skipping\n", info.Name, version, info.Version)
+			return nil
+		}
 	}
 	r.addAUR(info, true)
 	return nil
@@ -355,6 +290,9 @@ func (r *resolver) resolveAURTarget(target string) (*aurinfo.Pkg, error) {
 		return nil, fmt.Errorf("querying AUR: %w", err)
 	}
 	if !ok {
+		if r.forceAUR {
+			return nil, fmt.Errorf("target not found in AUR: %s", target)
+		}
 		return nil, fmt.Errorf("target not found in repositories or AUR: %s", target)
 	}
 	if !satisfiesAUR(target, info) {

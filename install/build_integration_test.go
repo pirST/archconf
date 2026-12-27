@@ -1,8 +1,9 @@
 //go:build integration
 
-package aur
+package install
 
 import (
+	"context"
 	"io"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +16,7 @@ import (
 // TestIntegrationBuildSmallAURPackage clones and builds a tiny AUR package
 // without installing it. Run it with:
 //
-//	go test -tags integration ./internal/aur -run TestIntegrationBuildSmallAURPackage -v
+//	go test -tags integration ./install -run TestIntegrationBuildSmallAURPackage -v
 func TestIntegrationBuildSmallAURPackage(t *testing.T) {
 	for _, tool := range []string{"git", "makepkg"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -32,12 +33,12 @@ func TestIntegrationBuildSmallAURPackage(t *testing.T) {
 	root := t.TempDir()
 	unit := buildUnit{Base: "pipes.sh", Names: []string{"pipes.sh"}}
 
-	dir, outDir, err := prepareUnit(root, unit, nil, io.Discard, io.Discard)
+	dir, outDir, err := prepareUnit(context.Background(), root, unit, nil, io.Discard, io.Discard)
 	if err != nil {
 		t.Fatalf("prepareUnit() error: %v", err)
 	}
 
-	files, err := buildUnitFiles(dir, outDir, unit, pacmanRepo{backend: backend}, nil, io.Discard, io.Discard)
+	files, err := buildUnitFiles(context.Background(), dir, outDir, unit, pacmanRepo{backend: backend}, nil, io.Discard, io.Discard)
 	if err != nil {
 		t.Fatalf("buildUnitFiles() error: %v", err)
 	}

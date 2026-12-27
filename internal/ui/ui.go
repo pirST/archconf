@@ -1,7 +1,9 @@
-// Package ui contains small terminal helpers shared by archconf modules.
+// Package ui contains small terminal helpers shared by the update engine and
+// provider packages.
 package ui
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -12,7 +14,7 @@ import (
 // returns false.
 func Confirm(w io.Writer, r io.Reader) bool {
 	for {
-		fmt.Fprint(w, "\nProceed with installation? [Y/n] ")
+		fmt.Fprint(w, "\nProceed with update? [Y/n] ")
 
 		line, err := readLine(r)
 		if err != nil && line == "" {
@@ -31,6 +33,25 @@ func Confirm(w io.Writer, r io.Reader) bool {
 				return false
 			}
 		}
+	}
+}
+
+// ConfirmContext is like Confirm, but also returns the context error if ctx is
+// canceled while waiting for an answer. This lets the update abort promptly on
+// SIGINT/SIGTERM instead of blocking on stdin until the process is killed.
+func ConfirmContext(ctx context.Context, w io.Writer, r io.Reader) (bool, error) {
+	if ctx == nil {
+		return Confirm(w, r), nil
+	}
+	result := make(chan bool, 1)
+	go func() {
+		result <- Confirm(w, r)
+	}()
+	select {
+	case ok := <-result:
+		return ok, nil
+	case <-ctx.Done():
+		return false, ctx.Err()
 	}
 }
 
