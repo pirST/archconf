@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"archconf/internal/pacman"
+	"github.com/pirST/archconf/internal/pacman"
 )
 
 // TestIntegrationBuildSmallAURPackage clones and builds a tiny AUR package

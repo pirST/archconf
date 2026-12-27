@@ -28,7 +28,7 @@ import (
 	"fmt"
 	"strings"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 const (

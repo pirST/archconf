@@ -12,8 +12,8 @@ import (
 	"sync"
 	"syscall"
 
-	"archconf/internal/acenv"
-	"archconf/internal/ui"
+	"github.com/pirST/archconf/internal/acenv"
+	"github.com/pirST/archconf/internal/ui"
 )
 
 var errCancelled = errors.New("update cancelled")

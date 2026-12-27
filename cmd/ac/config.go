@@ -18,8 +18,11 @@ import (
 	"syscall"
 	"time"
 
-	"archconf/internal/acenv"
+	"github.com/pirST/archconf/internal/acenv"
 )
+
+// archconfModulePath is the canonical module path of the archconf module.
+const archconfModulePath = "github.com/pirST/archconf"
 
 // resolveConfigPath returns the absolute path of the configuration file.
 // An empty path means ./configuration.go; a directory means configuration.go
@@ -153,7 +156,7 @@ func buildConfigStandalone(ctx context.Context, configPath, workDir, binary stri
 	}
 	sourceDir, err := findArchconfSource()
 	if err != nil {
-		return fmt.Errorf("%w\nconfiguration %s is not inside a Go module: add a go.mod (with require/replace archconf) or set ARCHCONF_SRC to the archconf source directory", err, configPath)
+		return fmt.Errorf("%w\nconfiguration %s is not inside a Go module: add a go.mod (with require/replace %s) or set ARCHCONF_SRC to the archconf source directory", err, configPath, archconfModulePath)
 	}
 
 	moduleDir := filepath.Join(workDir, "src")
@@ -164,8 +167,8 @@ func buildConfigStandalone(ctx context.Context, configPath, workDir, binary stri
 		return err
 	}
 
-	goMod := fmt.Sprintf("module archconf-config\n\ngo %s\n\nrequire archconf v0.0.0\n\nreplace archconf => %s\n",
-		goDirectiveVersion(sourceDir), modPath(sourceDir))
+	goMod := fmt.Sprintf("module archconf-config\n\ngo %s\n\nrequire %s v0.0.0\n\nreplace %s => %s\n",
+		goDirectiveVersion(sourceDir), archconfModulePath, archconfModulePath, modPath(sourceDir))
 	if err := os.WriteFile(filepath.Join(moduleDir, "go.mod"), []byte(goMod), 0o600); err != nil {
 		return fmt.Errorf("writing temporary go.mod: %w", err)
 	}
@@ -295,7 +298,7 @@ func isArchconfModule(dir string) bool {
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "module ") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "module ")) == "archconf"
+			return strings.TrimSpace(strings.TrimPrefix(line, "module ")) == archconfModulePath
 		}
 	}
 	return false

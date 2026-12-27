@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func repoDepPkg(name, version, repo string) *pkg {

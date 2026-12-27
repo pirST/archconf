@@ -13,7 +13,7 @@ import (
 	"runtime"
 	"time"
 
-	"archconf/internal/acenv"
+	"github.com/pirST/archconf/internal/acenv"
 )
 
 // HookFunc is a stage-bound callback. Callbacks are arbitrary Go code and are

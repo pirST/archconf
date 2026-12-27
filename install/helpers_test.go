@@ -12,7 +12,7 @@ import (
 
 	aurinfo "github.com/Jguer/aur"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 // fakeRepo is an in-memory repoCatalog for tests.

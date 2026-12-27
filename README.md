@@ -1,5 +1,7 @@
 # archconf / ac
 
+Исходники: [github.com/pirST/archconf](https://github.com/pirST/archconf).
+
 `ac` — консольная утилита для декларативной настройки Arch Linux. У неё одна
 команда:
 
@@ -15,8 +17,8 @@ ac update
 package main
 
 import (
-	"archconf"
-	"archconf/install"
+	"github.com/pirST/archconf"
+	"github.com/pirST/archconf/install"
 )
 
 func main() {
@@ -60,7 +62,13 @@ install -Dm755 ac ~/.local/bin/ac
 ```
 
 Каталог `~/.local/bin` должен быть в `PATH`. Можно также использовать
-`go install ./cmd/ac` — бинарник будет называться `ac`.
+`go install ./cmd/ac` или установить опубликованный модуль:
+
+```bash
+go install github.com/pirST/archconf/cmd/ac@latest
+```
+
+Бинарник в обоих случаях называется `ac`.
 
 ## Быстрый старт
 
@@ -152,7 +160,7 @@ ac update [options] [configuration.go]
 
 ### Установка пакетов
 
-Установка живёт в одном публичном пакете `archconf/install`:
+Установка живёт в одном публичном пакете `github.com/pirST/archconf/install`:
 
 ```go
 install.App("base-devel")   // из репозиториев pacman
@@ -328,8 +336,8 @@ root. Однако `WithRoot` требует выполнения выбранн
 
 ## Сборка конфигурации и импорт `archconf`
 
-Модуль сейчас называется `archconf` (локальный путь, не опубликованный
-`github.com/...`). Есть три способа собрать конфигурацию.
+Модуль опубликован как `github.com/pirST/archconf`. Есть три способа собрать
+конфигурацию.
 
 ### 1. Конфигурация внутри репозитория archconf
 
@@ -349,16 +357,20 @@ module my-arch
 
 go 1.26
 
-require archconf v0.0.0
+require github.com/pirST/archconf v0.0.0
 
-replace archconf => /path/to/archconf
+replace github.com/pirST/archconf => /path/to/archconf
 ```
 
-После публикации модуля `replace` будет не нужен. `ac update` собирает пакет
-в каталоге `configuration.go` через `go build .`, поэтому локальные импорты и
-обычные Go-модули работают как ожидается. Если конфигурация импортирует
-`archconf/install` (или другие пакеты с внешними зависимостями), один раз
-выполните в каталоге модуля:
+Для локальной разработки оставьте `require` и `replace` на локальный путь. Если
+используется опубликованный модуль, получите его командой
+`go get github.com/pirST/archconf@main` (или укажите тег/версию, когда они
+появятся), и `replace` не нужен.
+
+`ac update` собирает пакет в каталоге `configuration.go` через `go build .`,
+поэтому локальные импорты и обычные Go-модули работают как ожидается. Если
+конфигурация импортирует `github.com/pirST/archconf/install` (или другие пакеты
+с внешними зависимостями), один раз выполните в каталоге модуля:
 
 ```bash
 go mod tidy
@@ -371,7 +383,7 @@ go mod tidy
 
 Если конфигурация не входит в Go-модуль, `ac` создаёт временный модуль,
 копирует туда `configuration.go` (и соседние файлы `package main`) и подключает
-исходники archconf. Каталог исходников ищется так:
+исходники `github.com/pirST/archconf`. Каталог исходников ищется так:
 
 1. переменная окружения `ARCHCONF_SRC`;
 2. путь исходников, сохранённый при сборке `ac` (работает, пока репозиторий
@@ -529,6 +541,6 @@ go test -tags integration ./install -run TestIntegrationBuildSmallAURPackage -v
   `ac update` с `configuration.go`.
 - Старый Go-API `archconf.App("...").Install()` и `archconf.AUR("...").Install()`
   удалён. Установка описывается декларативно в `configuration.go` через
-  `archconf/install`, либо запускается через `ac update`.
+  `github.com/pirST/archconf/install`, либо запускается через `ac update`.
 - Бинарник теперь называется `ac`; `archconf` как имя команды не
   поддерживается.

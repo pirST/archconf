@@ -10,8 +10,8 @@ import (
 
 	aurrpc "github.com/Jguer/aur/rpc"
 
-	"archconf"
-	"archconf/internal/sys"
+	"github.com/pirST/archconf"
+	"github.com/pirST/archconf/internal/sys"
 )
 
 // System-facing operations are variables so tests can replace them. Tests

@@ -1,4 +1,4 @@
-module archconf
+module github.com/pirST/archconf
 
 go 1.26
 

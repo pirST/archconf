@@ -3,7 +3,7 @@ package install
 import (
 	"fmt"
 
-	"archconf/internal/ui"
+	"github.com/pirST/archconf/internal/ui"
 )
 
 // plural returns singular when n == 1 and pluralForm otherwise.

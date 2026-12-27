@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"archconf/internal/acenv"
+	"github.com/pirST/archconf/internal/acenv"
 )
 
 func setTestEuid(t *testing.T, uid int) {

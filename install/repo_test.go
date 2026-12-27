@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"archconf"
-	"archconf/internal/pacman"
+	"github.com/pirST/archconf"
+	"github.com/pirST/archconf/internal/pacman"
 )
 
 func firefoxRepo() *fakeRepo {

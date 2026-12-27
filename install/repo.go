@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"archconf"
-	"archconf/internal/pacman"
+	"github.com/pirST/archconf"
+	"github.com/pirST/archconf/internal/pacman"
 )
 
 // repoPlan is the read-only result of planning repository packages. Apply uses

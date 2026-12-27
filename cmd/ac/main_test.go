@@ -225,7 +225,7 @@ func TestUpdateRunsModuleConfigAndForwardsFlags(t *testing.T) {
 		t.Skip("skipping go build integration test in short mode")
 	}
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
@@ -233,7 +233,7 @@ import (
 	"fmt"
 	"os"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {
@@ -317,7 +317,7 @@ import (
 	"context"
 	"fmt"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {
@@ -357,7 +357,7 @@ func TestUpdateAppliesArchconfConfigFromModule(t *testing.T) {
 		t.Skip("skipping go build integration test in short mode")
 	}
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), archconfSmokeConfig)
 
@@ -394,7 +394,7 @@ func TestUpdateRootHookForwardsUserEnvAndKeepsArgsClean(t *testing.T) {
 	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
@@ -404,7 +404,7 @@ import (
 	"fmt"
 	"os"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {
@@ -440,14 +440,14 @@ func TestUpdateRejectsIgnoredRunError(t *testing.T) {
 		t.Skip("skipping go build integration test in short mode")
 	}
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
 import (
 	"context"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {
@@ -471,15 +471,15 @@ func TestUpdateHintsGoModTidyForInstallDependencies(t *testing.T) {
 		t.Skip("skipping go build integration test in short mode")
 	}
 	dir := t.TempDir()
-	goMod := "module tidyconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module tidyconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
 import (
 	"context"
 
-	"archconf"
-	_ "archconf/install"
+	"github.com/pirST/archconf"
+	_ "github.com/pirST/archconf/install"
 )
 
 func main() {
@@ -503,7 +503,7 @@ func TestUpdateReentrantApplyDoesNotDeadlock(t *testing.T) {
 		t.Skip("skipping go build integration test in short mode")
 	}
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
@@ -511,7 +511,7 @@ import (
 	"context"
 	"fmt"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {
@@ -548,7 +548,7 @@ func TestUpdateRunWithDeferredApplyRunsRootHookOnce(t *testing.T) {
 	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
@@ -556,7 +556,7 @@ import (
 	"context"
 	"fmt"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {
@@ -598,7 +598,7 @@ func TestUpdateRootHookFailureIsNotMaskedByIgnoredRun(t *testing.T) {
 	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
@@ -606,7 +606,7 @@ import (
 	"context"
 	"errors"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {
@@ -644,7 +644,7 @@ func TestUpdateRunsRootHookThroughSudo(t *testing.T) {
 	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
@@ -652,7 +652,7 @@ import (
 	"context"
 	"fmt"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {
@@ -695,7 +695,7 @@ func TestUpdateRunsDuplicateApplyRootHookOnce(t *testing.T) {
 	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	dir := t.TempDir()
-	goMod := "module testconf\n\ngo 1.26\n\nrequire archconf v0.0.0\n\nreplace archconf => " + repoRoot(t) + "\n"
+	goMod := "module testconf\n\ngo 1.26\n\nrequire github.com/pirST/archconf v0.0.0\n\nreplace github.com/pirST/archconf => " + repoRoot(t) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), goMod)
 	writeFile(t, filepath.Join(dir, "configuration.go"), `package main
 
@@ -703,7 +703,7 @@ import (
 	"context"
 	"fmt"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func main() {

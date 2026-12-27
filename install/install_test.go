@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 func hookIDs(hooks []archconf.Hook) []string {

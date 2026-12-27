@@ -10,8 +10,8 @@ import (
 	"context"
 	"fmt"
 
-	"archconf"
-	"archconf/install"
+	"github.com/pirST/archconf"
+	"github.com/pirST/archconf/install"
 )
 
 func main() {

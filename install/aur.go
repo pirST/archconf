@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 var errRunAsRoot = errors.New("do not run as root; AUR packages are built as the calling user")

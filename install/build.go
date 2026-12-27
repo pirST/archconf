@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"archconf"
+	"github.com/pirST/archconf"
 )
 
 // apply executes the AUR phase of the update. Repository packages are
@@ -82,7 +82,7 @@ func (p *aurPlan) apply(ctx context.Context, env *archconf.Env, pre, post []arch
 	if err != nil {
 		return fmt.Errorf("determining cache directory: %w", err)
 	}
-	buildParent := filepath.Join(cacheDir, "archconf")
+	buildParent := filepath.Join(cacheDir, "github.com/pirST/archconf")
 	if err := os.MkdirAll(buildParent, 0o755); err != nil {
 		return fmt.Errorf("creating build directory: %w", err)
 	}

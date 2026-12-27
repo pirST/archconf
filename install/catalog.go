@@ -6,7 +6,7 @@ import (
 
 	alpm "github.com/Jguer/dyalpm"
 
-	"archconf/internal/pacman"
+	"github.com/pirST/archconf/internal/pacman"
 )
 
 // repoCatalog is the read-only view of the pacman databases used to resolve
