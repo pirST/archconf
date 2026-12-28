@@ -430,3 +430,106 @@ func TestRunCancelledContext(t *testing.T) {
 		t.Fatalf("Run() error = %v, want context.Canceled", err)
 	}
 }
+
+type preparingResource struct {
+	*fakeResource
+	prepareErr   error
+	prepareFn    func(context.Context, *Env) error
+	prepareCalls int
+	preparedEnv  *Env
+}
+
+func (r *preparingResource) Prepare(ctx context.Context, env *Env) error {
+	r.prepareCalls++
+	r.preparedEnv = env
+	if r.prepareFn != nil {
+		return r.prepareFn(ctx, env)
+	}
+	return r.prepareErr
+}
+
+func TestRunPreparesResourcesBeforePlanning(t *testing.T) {
+	resetQueueForTest(t)
+	var events []string
+	makeResource := func(key string, stage Stage) *preparingResource {
+		base := &fakeResource{
+			key:   key,
+			stage: stage,
+			planFn: func(context.Context, *Env) (Plan, error) {
+				events = append(events, "plan:"+key)
+				return changePlan(key), nil
+			},
+			applyFn: func(context.Context, *Env, Plan) error {
+				events = append(events, "apply:"+key)
+				return nil
+			},
+		}
+		r := &preparingResource{fakeResource: base}
+		r.prepareFn = func(context.Context, *Env) error {
+			events = append(events, "prepare:"+key)
+			return nil
+		}
+		return r
+	}
+
+	late := makeResource("late", StageAURPackages)
+	early := makeResource("early", StageRepoPackages)
+	Register(late)
+	Register(early)
+
+	if err := Run(context.Background(), Options{Yes: true, NoRefresh: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	want := "prepare:early,prepare:late,plan:early,plan:late,apply:early,apply:late"
+	if got := strings.Join(events, ","); got != want {
+		t.Fatalf("events = %q, want %q", got, want)
+	}
+	if early.preparedEnv == nil || !early.preparedEnv.NoRefresh {
+		t.Fatalf("prepared env = %#v, want NoRefresh=true", early.preparedEnv)
+	}
+}
+
+func TestRunSkipsPreparationInDryRun(t *testing.T) {
+	resetQueueForTest(t)
+	r := &preparingResource{fakeResource: &fakeResource{
+		key:   "pkg",
+		stage: StageRepoPackages,
+		plan:  changePlan("Packages"),
+	}}
+	Register(r)
+
+	var out bytes.Buffer
+	if err := Run(context.Background(), Options{DryRun: true, Stdout: &out, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if r.prepareCalls != 0 {
+		t.Fatalf("Prepare called %d times in dry-run, want 0", r.prepareCalls)
+	}
+	if r.planCalls != 1 || r.applyCalls != 0 {
+		t.Fatalf("plan=%d apply=%d, want plan=1 apply=0", r.planCalls, r.applyCalls)
+	}
+}
+
+func TestRunPreparationErrorAbortsBeforePlanning(t *testing.T) {
+	resetQueueForTest(t)
+	boom := errors.New("database refresh failed")
+	r := &preparingResource{
+		fakeResource: &fakeResource{key: "pkg", stage: StageRepoPackages, plan: changePlan("Packages")},
+		prepareErr:   boom,
+	}
+	Register(r)
+
+	err := Run(context.Background(), Options{Yes: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}})
+	if !errors.Is(err, boom) {
+		t.Fatalf("Run() error = %v, want wrapped prepare error", err)
+	}
+	if !strings.Contains(err.Error(), "preparing pkg") {
+		t.Fatalf("Run() error = %q, want resource key", err)
+	}
+	if r.planCalls != 0 || r.applyCalls != 0 {
+		t.Fatalf("plan=%d apply=%d after failed preparation; want 0,0", r.planCalls, r.applyCalls)
+	}
+	if exitCode(err) != 1 {
+		t.Fatalf("exitCode = %d, want 1", exitCode(err))
+	}
+}

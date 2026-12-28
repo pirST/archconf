@@ -73,6 +73,9 @@ func TestUpdateHelp(t *testing.T) {
 		if !strings.Contains(out.String(), "ac update - apply configuration.go") {
 			t.Fatalf("%s: stdout = %q", flag, out.String())
 		}
+		if !strings.Contains(out.String(), "--no-refresh") {
+			t.Fatalf("%s: stdout lacks --no-refresh:\n%s", flag, out.String())
+		}
 	}
 }
 
@@ -240,20 +243,21 @@ func main() {
 	defer archconf.Apply()
 
 	fmt.Println("config ran")
-	fmt.Printf("dry=%s yes=%s noup=%s\n",
+	fmt.Printf("dry=%s yes=%s noup=%s norefresh=%s\n",
 		os.Getenv("ARCHCONF_DRY_RUN"),
 		os.Getenv("ARCHCONF_YES"),
-		os.Getenv("ARCHCONF_NO_UPGRADE"))
+		os.Getenv("ARCHCONF_NO_UPGRADE"),
+		os.Getenv("ARCHCONF_NO_REFRESH"))
 }
 `)
 
 	t.Chdir(dir)
 	var out, errOut bytes.Buffer
-	code := run([]string{"update", "--dry-run", "--yes", "--no-upgrade"}, nil, &out, &errOut)
+	code := run([]string{"update", "--dry-run", "--yes", "--no-upgrade", "--no-refresh"}, nil, &out, &errOut)
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr: %s", code, errOut.String())
 	}
-	for _, want := range []string{"config ran", "dry=1 yes=1 noup=1"} {
+	for _, want := range []string{"config ran", "dry=1 yes=1 noup=1 norefresh=1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("stdout missing %q:\n%s", want, out.String())
 		}

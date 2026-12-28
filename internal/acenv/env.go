@@ -11,6 +11,9 @@ const (
 	// NoUpgrade asks package resources to install missing packages but not to
 	// upgrade already installed ones.
 	NoUpgrade = "ARCHCONF_NO_UPGRADE"
+	// NoRefresh asks package resources not to refresh package databases before
+	// planning. Dry-run implies no refresh as well.
+	NoRefresh = "ARCHCONF_NO_REFRESH"
 	// AppliedMarker is the path of a marker file written by the configuration
 	// runtime after Apply or Run completes successfully. The ac command uses it
 	// to detect a configuration that never completed archconf.Apply.

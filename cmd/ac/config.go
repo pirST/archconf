@@ -338,6 +338,7 @@ func runConfig(ctx context.Context, build *configBuild, opts updateOptions, stdi
 		acenv.DryRun:        boolEnv(opts.dryRun),
 		acenv.Yes:           boolEnv(opts.yes),
 		acenv.NoUpgrade:     boolEnv(opts.noUpgrade),
+		acenv.NoRefresh:     boolEnv(opts.noRefresh),
 		acenv.AppliedMarker: build.marker,
 		acenv.RootHookID:    "",
 	})

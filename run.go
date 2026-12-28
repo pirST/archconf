@@ -108,6 +108,7 @@ func optionsFromEnv() Options {
 		DryRun:    envBool(acenv.DryRun),
 		Yes:       envBool(acenv.Yes),
 		NoUpgrade: envBool(acenv.NoUpgrade),
+		NoRefresh: envBool(acenv.NoRefresh),
 		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,
 		Stderr:    os.Stderr,
@@ -179,6 +180,10 @@ func runUpdate(ctx context.Context, opts Options) error {
 		Stderr:    opts.Stderr,
 		DryRun:    opts.DryRun,
 		NoUpgrade: opts.NoUpgrade,
+		NoRefresh: opts.NoRefresh,
+	}
+	if err := prepareResources(ctx, resources, env); err != nil {
+		return err
 	}
 	changes, err := planResources(ctx, resources, env)
 	if err != nil {
@@ -214,6 +219,27 @@ func runUpdate(ctx context.Context, opts Options) error {
 		}
 	}
 	fmt.Fprintln(opts.Stdout, "Update complete.")
+	return nil
+}
+
+// prepareResources runs the optional pre-planning step. A dry run never
+// prepares anything because preparation may change the system.
+func prepareResources(ctx context.Context, resources []Resource, env *Env) error {
+	if env.DryRun {
+		return nil
+	}
+	for _, resource := range resources {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		preparer, ok := resource.(Preparer)
+		if !ok {
+			continue
+		}
+		if err := preparer.Prepare(ctx, env); err != nil {
+			return fmt.Errorf("preparing %s: %w", resource.Key(), err)
+		}
+	}
 	return nil
 }
 

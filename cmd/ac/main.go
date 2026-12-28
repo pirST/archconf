@@ -42,10 +42,16 @@ configuration.go inside that directory.
 
 Options:
   -f, --file PATH   configuration file or directory
-      --dry-run     validate and print the plan without applying it
+      --dry-run     validate and print the plan without applying it or
+                    refreshing package databases
   -y, --yes         do not ask for confirmation
       --no-upgrade  install missing packages but do not upgrade installed ones
+      --no-refresh  do not refresh package databases before planning
   -h, --help        show this help
+
+By default, if the configuration uses package resources, ac refreshes the
+pacman sync databases (sudo pacman -Sy) before planning. --dry-run and
+--no-refresh skip the refresh.
 
 The command must be run as a regular user. It never runs the configuration
 program as root; sudo is used only for privileged package operations and for
@@ -88,6 +94,7 @@ type updateOptions struct {
 	dryRun     bool
 	yes        bool
 	noUpgrade  bool
+	noRefresh  bool
 }
 
 func updateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -106,6 +113,7 @@ func updateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	fs.BoolVar(&opts.yes, "y", false, "do not ask for confirmation")
 	fs.BoolVar(&opts.yes, "yes", false, "do not ask for confirmation")
 	fs.BoolVar(&opts.noUpgrade, "no-upgrade", false, "do not upgrade installed packages")
+	fs.BoolVar(&opts.noRefresh, "no-refresh", false, "do not refresh package databases")
 	fs.BoolVar(&help, "h", false, "show this help")
 	fs.BoolVar(&help, "help", false, "show this help")
 

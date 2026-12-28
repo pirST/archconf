@@ -227,7 +227,7 @@ func TestRunRejectsNilHookWithoutPanic(t *testing.T) {
 	App("foo").PreInstall(nil)
 
 	var out, errOut bytes.Buffer
-	err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut})
+	err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut})
 	if err == nil || !strings.Contains(err.Error(), "has no function") {
 		t.Fatalf("Run() error = %v, want hook validation error", err)
 	}
@@ -243,7 +243,7 @@ func TestRunRejectsAppAndAURConflict(t *testing.T) {
 	AUR("jq")
 
 	var out, errOut bytes.Buffer
-	err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut})
+	err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut})
 	if err == nil {
 		t.Fatal("Run() error = nil, want validation error")
 	}
@@ -314,7 +314,7 @@ func TestRunRepositoryUpdateWithHooks(t *testing.T) {
 	tool.PostInstall(h.recordingHook("hook:post:tool", nil))
 
 	var out, errOut bytes.Buffer
-	err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut})
+	err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut})
 	if err != nil {
 		t.Fatalf("Run() error: %v", err)
 	}
@@ -357,7 +357,7 @@ func TestRunHookErrorAbortsUpdate(t *testing.T) {
 	app.PostInstall(h.recordingHook("hook:post:app", nil))
 
 	var out, errOut bytes.Buffer
-	err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut})
+	err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut})
 	if !errors.Is(err, boom) {
 		t.Fatalf("Run() error = %v, want wrapped hook error", err)
 	}
@@ -388,7 +388,7 @@ func TestRunHookCondition(t *testing.T) {
 		}))
 
 		var out, errOut bytes.Buffer
-		if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut}); err != nil {
+		if err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut}); err != nil {
 			t.Fatalf("Run() error: %v", err)
 		}
 		want := []string{
@@ -411,7 +411,7 @@ func TestRunHookCondition(t *testing.T) {
 		}))
 
 		var out, errOut bytes.Buffer
-		err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut})
+		err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut})
 		if !errors.Is(err, condErr) {
 			t.Fatalf("Run() error = %v, want wrapped condition error", err)
 		}
@@ -432,7 +432,7 @@ func TestRunRepositoryIdempotent(t *testing.T) {
 	App("jq").PostInstall(h.recordingHook("hook:post:jq", nil))
 
 	var out, errOut bytes.Buffer
-	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut}); err != nil {
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut}); err != nil {
 		t.Fatalf("Run() error: %v", err)
 	}
 	if !strings.Contains(out.String(), "Nothing to do: system already matches the configuration.") {
@@ -458,7 +458,7 @@ func TestRunAURFullPipeline(t *testing.T) {
 	paru.PostInstall(h.recordingHook("hook:post:app", nil))
 
 	var out, errOut bytes.Buffer
-	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut}); err != nil {
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut}); err != nil {
 		t.Fatalf("Run() error: %v", err)
 	}
 	pkgFile := filepath.Join(h.buildOutDir, "app.pkg.tar.zst")
@@ -510,7 +510,7 @@ func TestRunAURNoUpgrade(t *testing.T) {
 	spotify.PostInstall(h.recordingHook("hook:post:spotify", nil))
 
 	var out, errOut bytes.Buffer
-	err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoUpgrade: true, Stdout: &out, Stderr: &errOut})
+	err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, NoUpgrade: true, Stdout: &out, Stderr: &errOut})
 	if err != nil {
 		t.Fatalf("Run() error: %v", err)
 	}
@@ -563,7 +563,7 @@ func TestRunAURInstallsAndSecondRunIsNoOp(t *testing.T) {
 	first := AUR("app")
 	first.PostInstall(h.recordingHook("hook:post:app", nil))
 	var out1, err1 bytes.Buffer
-	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out1, Stderr: &err1}); err != nil {
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out1, Stderr: &err1}); err != nil {
 		t.Fatalf("first Run() error: %v", err)
 	}
 	if h.repo.installed["app"] != "2.0-1" || h.repo.installed["libfoo"] != "1.0-1" {
@@ -583,7 +583,7 @@ func TestRunAURInstallsAndSecondRunIsNoOp(t *testing.T) {
 	second := AUR("app")
 	second.PostInstall(h.recordingHook("hook:post:app", nil))
 	var out2, err2 bytes.Buffer
-	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out2, Stderr: &err2}); err != nil {
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out2, Stderr: &err2}); err != nil {
 		t.Fatalf("second Run() error: %v", err)
 	}
 	if len(h.calls) != before {
@@ -622,7 +622,7 @@ func TestRunAURToolsCheckedInApplyNotPlan(t *testing.T) {
 		AUR("app")
 
 		var out, errOut bytes.Buffer
-		err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut})
+		err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut})
 		if err == nil || !strings.Contains(err.Error(), "git not found in PATH (install git and base-devel)") {
 			t.Fatalf("Run() error = %v, want missing git error", err)
 		}
@@ -646,7 +646,7 @@ func TestRunAURRefusesRootDuringPlan(t *testing.T) {
 	AUR("app")
 
 	var out, errOut bytes.Buffer
-	err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut})
+	err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut})
 	if err == nil || !strings.Contains(err.Error(), "do not run as root") {
 		t.Fatalf("Run() error = %v, want root refusal", err)
 	}
@@ -667,7 +667,7 @@ func TestRunAppliesRepositoryStageBeforeAURStage(t *testing.T) {
 	AUR("app").PostInstall(h.recordingHook("hook:post:app", nil))
 
 	var out, errOut bytes.Buffer
-	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut}); err != nil {
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut}); err != nil {
 		t.Fatalf("Run() error: %v", err)
 	}
 	// The repository stage runs first. Its planned package is still included
@@ -705,5 +705,172 @@ func TestRunAURRepositoryOnlyPlan(t *testing.T) {
 	want := "runRoot:pacman:-S --noconfirm --needed jq"
 	if got := strings.Join(h.calls, "|"); got != want {
 		t.Fatalf("calls = %q, want %q", got, want)
+	}
+}
+
+func countSyncRefreshes(calls []string) int {
+	count := 0
+	for _, call := range calls {
+		if call == "runRoot:pacman:-Sy --noconfirm" {
+			count++
+		}
+	}
+	return count
+}
+
+func TestRunRefreshesSyncDBsBeforePlanning(t *testing.T) {
+	t.Run("repository packages", func(t *testing.T) {
+		cleanQueue(t)
+		h := newTestHooks(t)
+		h.repo.targets["jq"] = []repoPkg{{Name: "jq", Version: "1.0-1", Repo: "extra"}}
+		App("jq")
+
+		var out, errOut bytes.Buffer
+		if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut}); err != nil {
+			t.Fatalf("Run() error: %v", err)
+		}
+		want := []string{
+			"runRoot:pacman:-Sy --noconfirm",
+			"runRoot:pacman:-S --noconfirm --needed jq",
+		}
+		if got := strings.Join(h.calls, "|"); got != strings.Join(want, "|") {
+			t.Fatalf("calls = %q, want %q", got, strings.Join(want, "|"))
+		}
+		if !strings.Contains(errOut.String(), ":: Refreshing package databases...") {
+			t.Fatalf("stderr = %q, want refresh message", errOut.String())
+		}
+	})
+
+	t.Run("AUR only", func(t *testing.T) {
+		cleanQueue(t)
+		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+		h := newTestHooks(t)
+		h.client = newFakeAUR(aurPkg("app", "1.0-1", "app", nil, nil, nil))
+		AUR("app")
+
+		var out, errOut bytes.Buffer
+		if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut}); err != nil {
+			t.Fatalf("Run() error: %v", err)
+		}
+		if countSyncRefreshes(h.calls) != 1 {
+			t.Fatalf("refresh count = %d, want 1; calls = %v", countSyncRefreshes(h.calls), h.calls)
+		}
+		if h.calls[0] != "runRoot:pacman:-Sy --noconfirm" {
+			t.Fatalf("first call = %q, want database refresh", h.calls[0])
+		}
+		if !strings.Contains(strings.Join(h.calls, "|"), "build:app") {
+			t.Fatalf("AUR build did not run: %v", h.calls)
+		}
+	})
+
+	t.Run("both resources refresh once", func(t *testing.T) {
+		cleanQueue(t)
+		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+		h := newTestHooks(t)
+		h.repo.targets["jq"] = []repoPkg{{Name: "jq", Version: "1.0-1", Repo: "extra"}}
+		h.client = newFakeAUR(aurPkg("app", "1.0-1", "app", nil, nil, nil))
+		App("jq")
+		AUR("app")
+
+		var out, errOut bytes.Buffer
+		if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut}); err != nil {
+			t.Fatalf("Run() error: %v", err)
+		}
+		if got := countSyncRefreshes(h.calls); got != 1 {
+			t.Fatalf("refresh count = %d, want 1; calls = %v", got, h.calls)
+		}
+		if h.calls[0] != "runRoot:pacman:-Sy --noconfirm" {
+			t.Fatalf("first call = %q, want database refresh", h.calls[0])
+		}
+	})
+}
+
+func TestRunDryRunSkipsSyncRefresh(t *testing.T) {
+	cleanQueue(t)
+	h := newTestHooks(t)
+	h.repo.targets["jq"] = []repoPkg{{Name: "jq", Version: "1.0-1", Repo: "extra"}}
+	App("jq")
+
+	var out, errOut bytes.Buffer
+	if err := archconf.Run(context.Background(), archconf.Options{DryRun: true, Stdout: &out, Stderr: &errOut}); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+	if len(h.calls) != 0 {
+		t.Fatalf("dry-run performed work: %v", h.calls)
+	}
+	if strings.Contains(errOut.String(), "Refreshing package databases") {
+		t.Fatalf("dry-run printed refresh message: %q", errOut.String())
+	}
+	if !strings.Contains(out.String(), "Dry run: no changes were applied.") {
+		t.Fatalf("stdout = %q", out.String())
+	}
+}
+
+func TestRunNoRefreshSkipsSyncRefresh(t *testing.T) {
+	cleanQueue(t)
+	h := newTestHooks(t)
+	h.repo.targets["jq"] = []repoPkg{{Name: "jq", Version: "1.0-1", Repo: "extra"}}
+	App("jq")
+
+	var out, errOut bytes.Buffer
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, NoRefresh: true, Stdout: &out, Stderr: &errOut}); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+	if countSyncRefreshes(h.calls) != 0 {
+		t.Fatalf("--no-refresh still refreshed databases: %v", h.calls)
+	}
+	want := "runRoot:pacman:-S --noconfirm --needed jq"
+	if got := strings.Join(h.calls, "|"); got != want {
+		t.Fatalf("calls = %q, want %q", got, want)
+	}
+}
+
+func TestRunRefreshFailureAbortsBeforePlanning(t *testing.T) {
+	cleanQueue(t)
+	h := newTestHooks(t)
+	refreshErr := errors.New("db refresh failed")
+	h.runRootErrFn = func(_ string, args []string) error {
+		if len(args) > 0 && args[0] == "-Sy" {
+			return refreshErr
+		}
+		return nil
+	}
+	App("jq")
+
+	var out, errOut bytes.Buffer
+	err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut})
+	if !errors.Is(err, refreshErr) {
+		t.Fatalf("Run() error = %v, want refresh error", err)
+	}
+	for _, want := range []string{"preparing install/repo", "refreshing package databases"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("Run() error = %q, want %q", err, want)
+		}
+	}
+	if h.catalogOpens != 0 {
+		t.Fatalf("catalog opened %d times after failed refresh", h.catalogOpens)
+	}
+	want := []string{"runRoot:pacman:-Sy --noconfirm"}
+	if got := h.calls; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("calls = %v, want %v", got, want)
+	}
+}
+
+func TestRunRefreshesEvenWhenPlanIsEmpty(t *testing.T) {
+	cleanQueue(t)
+	h := newTestHooks(t)
+	h.repo.targets["jq"] = []repoPkg{{Name: "jq", Version: "1.0-1", Repo: "extra"}}
+	h.repo.installed["jq"] = "1.0-1"
+	App("jq")
+
+	var out, errOut bytes.Buffer
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &errOut}); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+	if got := strings.Join(h.calls, "|"); got != "runRoot:pacman:-Sy --noconfirm" {
+		t.Fatalf("calls = %q, want only refresh", got)
+	}
+	if !strings.Contains(out.String(), "Nothing to do: system already matches the configuration.") {
+		t.Fatalf("stdout = %q", out.String())
 	}
 }

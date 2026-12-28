@@ -84,6 +84,17 @@ type Resource interface {
 	Apply(ctx context.Context, env *Env, plan Plan) error
 }
 
+// Preparer is an optional interface for resources that need a step before
+// planning which may modify the system, such as refreshing package databases.
+//
+// Prepare runs after validation and before any Plan, in resource stage order,
+// and is skipped in dry-run mode. An error from Prepare aborts the update before
+// a plan is built. Prepare may already have changed the system, so it should be
+// safe and idempotent and must respect Env.NoRefresh when it is optional.
+type Preparer interface {
+	Prepare(ctx context.Context, env *Env) error
+}
+
 // HookSource is implemented by resources that own stage-bound callbacks.
 // Apply uses the reported hooks when a root-requiring hook is executed in an
 // isolated root process.
@@ -98,6 +109,7 @@ type Env struct {
 	Stderr    io.Writer
 	DryRun    bool
 	NoUpgrade bool
+	NoRefresh bool
 }
 
 // Options controls Run.
@@ -109,6 +121,9 @@ type Options struct {
 	// NoUpgrade installs missing packages but does not upgrade packages that
 	// are already installed.
 	NoUpgrade bool
+	// NoRefresh asks package resources not to refresh package databases before
+	// planning. It has no effect in dry-run mode, which never runs preparation.
+	NoRefresh bool
 	// Stdin, Stdout and Stderr default to the process standard streams.
 	Stdin  io.Reader
 	Stdout io.Writer
