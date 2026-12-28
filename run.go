@@ -109,6 +109,7 @@ func optionsFromEnv() Options {
 		Yes:       envBool(acenv.Yes),
 		NoUpgrade: envBool(acenv.NoUpgrade),
 		NoRefresh: envBool(acenv.NoRefresh),
+		CacheURL:  os.Getenv(acenv.CacheURL),
 		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,
 		Stderr:    os.Stderr,
@@ -181,6 +182,7 @@ func runUpdate(ctx context.Context, opts Options) error {
 		DryRun:    opts.DryRun,
 		NoUpgrade: opts.NoUpgrade,
 		NoRefresh: opts.NoRefresh,
+		CacheURL:  opts.CacheURL,
 	}
 	if err := prepareResources(ctx, resources, env); err != nil {
 		return err

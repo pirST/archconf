@@ -110,6 +110,7 @@ type Env struct {
 	DryRun    bool
 	NoUpgrade bool
 	NoRefresh bool
+	CacheURL  string
 }
 
 // Options controls Run.
@@ -124,6 +125,9 @@ type Options struct {
 	// NoRefresh asks package resources not to refresh package databases before
 	// planning. It has no effect in dry-run mode, which never runs preparation.
 	NoRefresh bool
+	// CacheURL is the base URL of an optional HTTP cache for downloaded
+	// packages and package databases. Empty disables the cache.
+	CacheURL string
 	// Stdin, Stdout and Stderr default to the process standard streams.
 	Stdin  io.Reader
 	Stdout io.Writer

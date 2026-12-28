@@ -35,7 +35,7 @@ func prepareSyncDBs(ctx context.Context, env *archconf.Env) error {
 		return err
 	}
 	fmt.Fprintln(e.Stderr, ":: Refreshing package databases...")
-	if err := runRoot(ctx, "pacman", []string{"-Sy", "--noconfirm"}, e.Stdout, e.Stderr); err != nil {
+	if err := runPacman(ctx, e, []string{"-Sy", "--noconfirm"}); err != nil {
 		return fmt.Errorf("refreshing package databases: %w", err)
 	}
 	return nil

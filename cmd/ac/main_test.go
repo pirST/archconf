@@ -115,6 +115,19 @@ func TestUpdateAcceptsFlagsAfterPath(t *testing.T) {
 	}
 }
 
+func TestSplitUpdateArgsCacheFlag(t *testing.T) {
+	flags, positional, err := splitUpdateArgs([]string{"configuration.go", "--cache", "http://cache.local:8080", "--yes"})
+	if err != nil {
+		t.Fatalf("splitUpdateArgs() error: %v", err)
+	}
+	if got, want := strings.Join(flags, "|"), "--cache|http://cache.local:8080|--yes"; got != want {
+		t.Fatalf("flags = %q, want %q", got, want)
+	}
+	if got, want := strings.Join(positional, "|"), "configuration.go"; got != want {
+		t.Fatalf("positional = %q, want %q", got, want)
+	}
+}
+
 func TestUpdateRefusesRoot(t *testing.T) {
 	old := geteuid
 	geteuid = func() int { return 0 }
@@ -243,24 +256,37 @@ func main() {
 	defer archconf.Apply()
 
 	fmt.Println("config ran")
-	fmt.Printf("dry=%s yes=%s noup=%s norefresh=%s\n",
+	fmt.Printf("dry=%s yes=%s noup=%s norefresh=%s cache=%s acbin=%s\n",
 		os.Getenv("ARCHCONF_DRY_RUN"),
 		os.Getenv("ARCHCONF_YES"),
 		os.Getenv("ARCHCONF_NO_UPGRADE"),
-		os.Getenv("ARCHCONF_NO_REFRESH"))
+		os.Getenv("ARCHCONF_NO_REFRESH"),
+		os.Getenv("ARCHCONF_CACHE_URL"),
+		os.Getenv("ARCHCONF_AC_BIN"))
 }
 `)
 
 	t.Chdir(dir)
 	var out, errOut bytes.Buffer
-	code := run([]string{"update", "--dry-run", "--yes", "--no-upgrade", "--no-refresh"}, nil, &out, &errOut)
+	code := run([]string{"update", "--dry-run", "--yes", "--no-upgrade", "--no-refresh", "--cache", "http://cache.example:8080"}, nil, &out, &errOut)
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr: %s", code, errOut.String())
 	}
-	for _, want := range []string{"config ran", "dry=1 yes=1 noup=1 norefresh=1"} {
+	for _, want := range []string{"config ran", "dry=1 yes=1 noup=1 norefresh=1 cache=http://cache.example:8080 acbin="} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("stdout missing %q:\n%s", want, out.String())
 		}
+	}
+}
+
+func TestUpdateRejectsInvalidCacheURL(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := run([]string{"update", "--cache", "ftp://cache.example"}, nil, &out, &errOut)
+	if code != 2 {
+		t.Fatalf("exit code = %d, want 2; stderr: %s", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "--cache") {
+		t.Fatalf("stderr = %q, want --cache error", errOut.String())
 	}
 }
 

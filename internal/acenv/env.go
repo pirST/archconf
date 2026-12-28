@@ -14,6 +14,12 @@ const (
 	// NoRefresh asks package resources not to refresh package databases before
 	// planning. Dry-run implies no refresh as well.
 	NoRefresh = "ARCHCONF_NO_REFRESH"
+	// CacheURL is the HTTP cache base URL for downloaded packages and package
+	// databases. It is set by ac update from --cache.
+	CacheURL = "ARCHCONF_CACHE_URL"
+	// ACBin is the absolute path of the ac executable, used to build pacman's
+	// XferCommand for the internal `ac _xfer` cache helper.
+	ACBin = "ARCHCONF_AC_BIN"
 	// AppliedMarker is the path of a marker file written by the configuration
 	// runtime after Apply or Run completes successfully. The ac command uses it
 	// to detect a configuration that never completed archconf.Apply.

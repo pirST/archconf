@@ -10,6 +10,8 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+
+	"github.com/pirST/archconf/internal/cache"
 )
 
 const version = "0.8.0"
@@ -47,11 +49,16 @@ Options:
   -y, --yes         do not ask for confirmation
       --no-upgrade  install missing packages but do not upgrade installed ones
       --no-refresh  do not refresh package databases before planning
+      --cache URL   HTTP cache base URL for downloaded packages and databases
   -h, --help        show this help
 
 By default, if the configuration uses package resources, ac refreshes the
 pacman sync databases (sudo pacman -Sy) before planning. --dry-run and
 --no-refresh skip the refresh.
+
+--cache points pacman downloads (packages and sync databases) at an HTTP cache
+served by accache. The cache is applied to package downloads and to the
+database refresh; --dry-run performs no downloads.
 
 The command must be run as a regular user. It never runs the configuration
 program as root; sudo is used only for privileged package operations and for
@@ -82,6 +89,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	case "update":
 		return updateCommand(args[1:], stdin, stdout, stderr)
+	case "_xfer":
+		// Internal helper invoked by pacman's XferCommand; not public CLI.
+		return xferCommand(args[1:], stderr)
 	default:
 		fmt.Fprintf(stderr, "ac: unknown command %q\n\n", args[0])
 		fmt.Fprint(stderr, usage)
@@ -95,6 +105,7 @@ type updateOptions struct {
 	yes        bool
 	noUpgrade  bool
 	noRefresh  bool
+	cacheURL   string
 }
 
 func updateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -114,6 +125,7 @@ func updateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	fs.BoolVar(&opts.yes, "yes", false, "do not ask for confirmation")
 	fs.BoolVar(&opts.noUpgrade, "no-upgrade", false, "do not upgrade installed packages")
 	fs.BoolVar(&opts.noRefresh, "no-refresh", false, "do not refresh package databases")
+	fs.StringVar(&opts.cacheURL, "cache", "", "HTTP cache base URL for downloaded packages and databases")
 	fs.BoolVar(&help, "h", false, "show this help")
 	fs.BoolVar(&help, "help", false, "show this help")
 
@@ -133,6 +145,12 @@ func updateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	if help {
 		fmt.Fprint(stdout, updateUsage)
 		return 0
+	}
+	if opts.cacheURL != "" {
+		if _, err := cache.ValidateBaseURL(opts.cacheURL); err != nil {
+			fmt.Fprintf(stderr, "ac update: --cache: %v\n", err)
+			return 2
+		}
 	}
 
 	rest := fs.Args()
@@ -217,7 +235,7 @@ func splitUpdateArgs(args []string) (flagArgs, positional []string, err error) {
 			continue
 		}
 		switch arg {
-		case "-f", "--file":
+		case "-f", "--file", "--cache":
 			if i+1 >= len(args) {
 				return nil, nil, fmt.Errorf("option %s requires a value", arg)
 			}

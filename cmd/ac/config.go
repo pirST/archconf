@@ -334,11 +334,17 @@ func runConfig(ctx context.Context, build *configBuild, opts updateOptions, stdi
 	cmd.Stdin = stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	acBin, err := os.Executable()
+	if err != nil && opts.cacheURL != "" {
+		return 0, fmt.Errorf("locating ac executable for cache helper: %w", err)
+	}
 	cmd.Env = withEnv(os.Environ(), map[string]string{
 		acenv.DryRun:        boolEnv(opts.dryRun),
 		acenv.Yes:           boolEnv(opts.yes),
 		acenv.NoUpgrade:     boolEnv(opts.noUpgrade),
 		acenv.NoRefresh:     boolEnv(opts.noRefresh),
+		acenv.CacheURL:      opts.cacheURL,
+		acenv.ACBin:         acBin,
 		acenv.AppliedMarker: build.marker,
 		acenv.RootHookID:    "",
 	})

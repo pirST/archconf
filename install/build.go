@@ -159,17 +159,17 @@ func (p *aurPlan) apply(ctx context.Context, env *archconf.Env, pre, post []arch
 
 func pacmanDownload(ctx context.Context, e *archconf.Env, names []string) error {
 	args := append([]string{"-Sw", "--noconfirm", "--needed"}, names...)
-	return runRoot(ctx, "pacman", args, e.Stdout, e.Stderr)
+	return runPacman(ctx, e, args)
 }
 
 func pacmanInstall(ctx context.Context, e *archconf.Env, names []string) error {
 	args := append([]string{"-S", "--noconfirm", "--needed"}, names...)
-	return runRoot(ctx, "pacman", args, e.Stdout, e.Stderr)
+	return runPacman(ctx, e, args)
 }
 
 func pacmanInstallDeps(ctx context.Context, e *archconf.Env, names []string) error {
 	args := append([]string{"-S", "--noconfirm", "--needed", "--asdeps"}, names...)
-	return runRoot(ctx, "pacman", args, e.Stdout, e.Stderr)
+	return runPacman(ctx, e, args)
 }
 
 // installRepoPackages installs repository dependencies first (marked as
@@ -194,7 +194,7 @@ func pacmanInstallFiles(ctx context.Context, e *archconf.Env, files []string, as
 		args = append(args, "--asdeps")
 	}
 	args = append(args, files...)
-	return runRoot(ctx, "pacman", args, e.Stdout, e.Stderr)
+	return runPacman(ctx, e, args)
 }
 
 func validateUnit(unit buildUnit) error {
