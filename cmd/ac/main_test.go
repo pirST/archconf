@@ -32,15 +32,58 @@ func repoRoot(t *testing.T) string {
 }
 
 func TestRunHelp(t *testing.T) {
-	var out, errOut bytes.Buffer
-	if code := run([]string{"--help"}, nil, &out, &errOut); code != 0 {
-		t.Fatalf("exit code = %d, want 0", code)
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"help"}} {
+		var out, errOut bytes.Buffer
+		if code := run(args, nil, &out, &errOut); code != 0 {
+			t.Fatalf("%v: exit code = %d, want 0", args, code)
+		}
+		text := out.String()
+		for _, want := range []string{
+			"ac update", "Commands:",
+			"Global options:",
+			"-f, --file PATH", "configuration file or directory",
+			"--dry-run", "validate and print the plan",
+			"-y, --yes", "do not ask for confirmation",
+			"--no-upgrade", "do not upgrade installed ones",
+			"--no-refresh", "do not refresh package databases",
+			"--cache URL", "HTTP cache base URL",
+			"-h, --help", "show this help",
+			"-V, --version", "show version",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%v: help misses %q:\n%s", args, want, text)
+			}
+		}
+		if errOut.Len() != 0 {
+			t.Fatalf("%v: stderr = %q", args, errOut.String())
+		}
 	}
-	if !strings.Contains(out.String(), "ac update") || !strings.Contains(out.String(), "Commands:") {
-		t.Fatalf("stdout = %q", out.String())
+}
+
+func TestRunHelpTopics(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := run([]string{"help", "update"}, nil, &out, &errOut); code != 0 {
+		t.Fatalf("help update: exit code = %d, want 0", code)
+	}
+	for _, want := range []string{"ac update - apply configuration.go", "Options:", "--cache URL", "--no-refresh"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("help update misses %q:\n%s", want, out.String())
+		}
 	}
 	if errOut.Len() != 0 {
-		t.Fatalf("stderr = %q", errOut.String())
+		t.Fatalf("help update: stderr = %q", errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"help", "nope"}, nil, &out, &errOut); code != 2 {
+		t.Fatalf("help nope: exit code = %d, want 2", code)
+	}
+	if !strings.Contains(errOut.String(), `unknown help topic "nope"`) {
+		t.Fatalf("help nope: stderr = %q", errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "Options for \"ac update\"") {
+		t.Fatalf("help nope: usage lacks options:\n%s", errOut.String())
 	}
 }
 

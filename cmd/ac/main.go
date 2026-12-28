@@ -16,17 +16,35 @@ import (
 
 const version = "0.8.0"
 
+const updateOptionsHelp = `  -f, --file PATH   configuration file or directory
+      --dry-run     validate and print the plan without applying it or
+                    refreshing package databases
+  -y, --yes         do not ask for confirmation
+      --no-upgrade  install missing packages but do not upgrade installed ones
+      --no-refresh  do not refresh package databases before planning
+      --cache URL   HTTP cache base URL for downloaded packages and databases
+  -h, --help        show this help
+`
+
 const usage = `ac - apply a declarative archconf configuration
 
 Usage:
   ac update [options] [configuration.go]
+  ac help [update]
   ac --help
   ac --version
 
 Commands:
   update    validate, compile and run configuration.go
+  help      show this help; "ac help update" shows update options and notes
 
-Run "ac update --help" for command options.
+Global options:
+  -h, --help      show this help
+  -V, --version   show version
+
+Options for "ac update":
+` + updateOptionsHelp + `
+Run "ac update --help" for details, defaults and examples.
 `
 
 const updateUsage = `ac update - apply configuration.go
@@ -43,14 +61,7 @@ If no path is given, ./configuration.go is used. A directory argument means
 configuration.go inside that directory.
 
 Options:
-  -f, --file PATH   configuration file or directory
-      --dry-run     validate and print the plan without applying it or
-                    refreshing package databases
-  -y, --yes         do not ask for confirmation
-      --no-upgrade  install missing packages but do not upgrade installed ones
-      --no-refresh  do not refresh package databases before planning
-      --cache URL   HTTP cache base URL for downloaded packages and databases
-  -h, --help        show this help
+` + updateOptionsHelp + `
 
 By default, if the configuration uses package resources, ac refreshes the
 pacman sync databases (sudo pacman -Sy) before planning. --dry-run and
@@ -81,9 +92,23 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	switch args[0] {
-	case "-h", "--help", "help":
+	case "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
+	case "help":
+		if len(args) == 1 {
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
+		switch args[1] {
+		case "update":
+			fmt.Fprint(stdout, updateUsage)
+			return 0
+		default:
+			fmt.Fprintf(stderr, "ac: unknown help topic %q\n\n", args[1])
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
 	case "-V", "--version", "version":
 		fmt.Fprintln(stdout, "ac "+version)
 		return 0
