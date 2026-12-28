@@ -27,8 +27,8 @@ func TestXferCommandDownloadsAndCaches(t *testing.T) {
 		w.Header().Set("ETag", `"pkg"`)
 		_, _ = w.Write(body)
 	}))
-	originURL := originSrv.URL + "/repo/os/x86_64/foo-1.0-1-any.pkg.tar.zst"
-	dest := filepath.Join(t.TempDir(), "foo-1.0-1-any.pkg.tar.zst.part")
+	originURL := originSrv.URL + "/repo/os/x86_64/alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst"
+	dest := filepath.Join(t.TempDir(), "alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst.part")
 
 	var out, errOut bytes.Buffer
 	code := run([]string{"_xfer", "--cache", cacheSrv.URL, originURL, dest}, nil, &out, &errOut)

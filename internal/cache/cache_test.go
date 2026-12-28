@@ -13,6 +13,8 @@ func TestValidKey(t *testing.T) {
 		"extra.db.sig",
 		"foo+bar-1.0-1-any.pkg.tar.zst",
 		"lib32-foo@test-1.0-1-x86_64.pkg.tar.zst",
+		"alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst",
+		"kcontacts-1:6.33.0-1-x86_64.pkg.tar.zst.sig",
 	} {
 		if !ValidKey(key) {
 			t.Errorf("ValidKey(%q) = false, want true", key)
@@ -20,7 +22,7 @@ func TestValidKey(t *testing.T) {
 	}
 	for _, key := range []string{
 		"", ".", "..", ".meta", ".hidden", "a/b", "a\\b", "foo bar",
-		"100%", "foo:bar", "foo?bar", string(make([]byte, 256)),
+		"100%", "foo;bar", "foo?bar", "foo*bar", string(make([]byte, 256)),
 	} {
 		if ValidKey(key) {
 			t.Errorf("ValidKey(%q) = true, want false", key)
@@ -35,6 +37,8 @@ func TestKeyFromURL(t *testing.T) {
 	}{
 		{"https://geo.mirror.pkgbuild.com/extra/os/x86_64/extra.db", "extra.db"},
 		{"https://mirror.example/jq-1.8.2-1-x86_64.pkg.tar.zst", "jq-1.8.2-1-x86_64.pkg.tar.zst"},
+		{"https://mirror.example/alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst", "alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst"},
+		{"https://mirror.example/kcontacts-1%3A6.33.0-1-x86_64.pkg.tar.zst.sig", "kcontacts-1:6.33.0-1-x86_64.pkg.tar.zst.sig"},
 		{"http://mirror.example/path/foo+bar-1.0-1-any.pkg.tar.zst?token=1", "foo+bar-1.0-1-any.pkg.tar.zst"},
 	}
 	for _, tt := range tests {
@@ -114,6 +118,9 @@ func TestFileURL(t *testing.T) {
 		t.Fatalf("FileURL() = %q, want %q", got, want)
 	}
 	if got, want := FileURL(base, "foo+bar-1.0-1-any.pkg.tar.zst"), "http://cache.local:8080/cache/foo+bar-1.0-1-any.pkg.tar.zst"; got != want {
+		t.Fatalf("FileURL() = %q, want %q", got, want)
+	}
+	if got, want := FileURL(base, "alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst"), "http://cache.local:8080/cache/alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst"; got != want {
 		t.Fatalf("FileURL() = %q, want %q", got, want)
 	}
 }

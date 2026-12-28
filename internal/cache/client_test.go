@@ -252,6 +252,39 @@ func TestFetchPackageUploadFailureIsWarning(t *testing.T) {
 	}
 }
 
+func TestFetchPackageWithEpochFilename(t *testing.T) {
+	tc := newClientTest(t)
+	key := "alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst"
+	body := []byte("epoch-package")
+	tc.origin.set(body, `"epoch-pkg"`, "")
+	f, stderr := tc.fetcher(t)
+	dir := t.TempDir()
+	dest1 := filepath.Join(dir, key+".part")
+	originURL := tc.originURL(key)
+
+	if err := f.Fetch(context.Background(), originURL, dest1); err != nil {
+		t.Fatalf("first Fetch() error: %v", err)
+	}
+	if got := readFile(t, dest1); !bytes.Equal(got, body) {
+		t.Fatalf("first file = %q, want %q", got, body)
+	}
+	if got := readFile(t, filepath.Join(tc.dir, key)); !bytes.Equal(got, body) {
+		t.Fatalf("cached file = %q, want %q", got, body)
+	}
+
+	tc.origin.setFail(true)
+	dest2 := filepath.Join(dir, "second.part")
+	if err := f.Fetch(context.Background(), originURL, dest2); err != nil {
+		t.Fatalf("second Fetch() error: %v", err)
+	}
+	if got := readFile(t, dest2); !bytes.Equal(got, body) {
+		t.Fatalf("second file = %q, want %q", got, body)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("unexpected warnings: %s", stderr.String())
+	}
+}
+
 func TestFetchDatabaseRevalidatesAndUsesCache(t *testing.T) {
 	tc := newClientTest(t)
 	v1 := []byte("database-v1")

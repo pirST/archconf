@@ -113,7 +113,9 @@ func ValidKey(key string) bool {
 	for _, r := range key {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-		case r == '.', r == '_', r == '+', r == '~', r == '-', r == '@':
+		// Colons appear in package filenames for epochs (for example
+		// "alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst").
+		case r == '.', r == '_', r == '+', r == '~', r == '-', r == '@', r == ':':
 		default:
 			return false
 		}

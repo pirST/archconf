@@ -139,6 +139,46 @@ func TestServerUploadWithoutValidators(t *testing.T) {
 	}
 }
 
+func TestServerEpochFilename(t *testing.T) {
+	_, srv, dir := newTestCache(t)
+	key := "alsa-card-profiles-1:1.6.12-1-x86_64.pkg.tar.zst"
+	body := []byte("epoch package")
+	if resp := upload(t, srv.URL+"/"+key, body, map[string]string{
+		HeaderOriginETag: `"epoch-v1"`,
+	}); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("PUT status = %d, want 201", resp.StatusCode)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, key)); err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("stored file = %q, %v; want %q", got, err, body)
+	}
+	headResp, err := http.Head(srv.URL + "/" + key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headResp.Body.Close()
+	if headResp.StatusCode != http.StatusOK || headResp.Header.Get("ETag") != `"epoch-v1"` {
+		t.Fatalf("HEAD status=%d ETag=%q", headResp.StatusCode, headResp.Header.Get("ETag"))
+	}
+	getResp, err := http.Get(srv.URL + "/" + key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer getResp.Body.Close()
+	got, _ := io.ReadAll(getResp.Body)
+	if getResp.StatusCode != http.StatusOK || !bytes.Equal(got, body) {
+		t.Fatalf("GET status=%d body=%q", getResp.StatusCode, got)
+	}
+	listResp, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listResp.Body.Close()
+	listing, _ := io.ReadAll(listResp.Body)
+	if !strings.Contains(string(listing), key) {
+		t.Fatalf("listing missing epoch filename:\n%s", listing)
+	}
+}
+
 func TestServerListingAndHealth(t *testing.T) {
 	_, srv, dir := newTestCache(t)
 	if resp := upload(t, srv.URL+"/jq-1.8.2-1-x86_64.pkg.tar.zst", []byte("pkg"), nil); resp.StatusCode != http.StatusCreated {
