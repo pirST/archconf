@@ -1,9 +1,10 @@
 // Package config provides declarative, idempotent edits of configuration files
 // in common formats.
 //
-// A File handle selects a file and its format. Section selects the section,
-// table or nested object where entries live, and Ensure declares a key/value
-// entry that must be present:
+// A File handle selects a file and a path inside it. Section selects nested
+// objects/tables/sections (or XML elements) from the file root, Child extends
+// the current path (useful after Index), Index selects an array or sequence
+// element, and Ensure declares a key/value entry that must be present:
 //
 //	pacman := config.INI("/etc/pacman.conf")
 //	pacman.Section("options").Ensure("Color", "auto", config.AtEnd())
@@ -12,19 +13,40 @@
 //	app := config.JSON("/home/alice/.config/app/settings.json")
 //	app.Ensure("theme", "dark", config.AtBeginning())
 //	app.Section("editor").Ensure("tab_width", 4)
+//	app.Section("servers").Index(0).Ensure("host", "localhost")
+//	app.Section("servers").Index(0).Child("limits").Ensure("port", 8080)
 //
-// Supported formats are INI, JSON, TOML and YAML. Existing content outside the
-// declared entries is preserved: INI and TOML files are edited textually
-// (comments and formatting are kept), JSON uses a span-preserving parser
-// (formatting of existing values is kept; no comments are supported), and YAML
-// is edited through yaml.Node (comments and key order are preserved, while
-// whitespace may be normalized).
+// Existing entries can be updated, removed (Remove/Unset), or replaced as a
+// whole (EnsureValue); array elements can be ensured by index and removed by
+// value (RemoveValue) or truncated (Truncate):
+//
+//	app.Section("legacy").Remove()
+//	app.Section("editor").Remove("tab_width")
+//	app.Section("args").Index(0).EnsureValue("--verbose")
+//	app.Section("args").RemoveValue("--debug")
+//	app.Section("args").Truncate(4)
+//
+// Ensure, EnsureValue, Remove, RemoveValue and Truncate return the current
+// handle; call Section to select another path from the root or Child to extend
+// the current path.
+//
+// Supported formats are INI, JSON, JSONC, TOML, YAML and XML. Existing content
+// outside the declared entries is preserved: INI, TOML and XML are edited
+// textually (comments and formatting are kept where possible), JSON/JSONC use a
+// span-preserving parser (JSONC comments and trailing commas are accepted;
+// existing comments are kept), and YAML is edited through yaml.Node (comments
+// and key order are preserved, while whitespace may be normalized).
 //
 // Each entry is ensured to exist with the declared value; an existing different
 // value is updated unless OnlyIfMissing is used. By default missing sections
-// are created; use RequireSection to make a missing section an error. Entries
-// and new sections can be placed at the beginning or end (AtBeginning/AtEnd,
-// SectionAtBeginning/SectionAtEnd; the default is the end).
+// are created; use RequireSection (with Ensure or EnsureValue) to make a
+// missing section an error. Entries and new sections can be placed at the
+// beginning or end (AtBeginning/AtEnd, SectionAtBeginning/SectionAtEnd; the
+// default is the end). Operations are
+// applied in declaration order; array indices are positions in the current
+// array. Removing an array element by index is intentionally not supported
+// because it would not be idempotent: use RemoveValue, Truncate, or ensure the
+// whole array with Ensure.
 //
 // Files owned by the current user are edited directly. System files and files
 // owned by other users are edited through a root hook (sudo); existing file
@@ -52,10 +74,12 @@ import (
 type format string
 
 const (
-	formatINI  format = "ini"
-	formatJSON format = "json"
-	formatTOML format = "toml"
-	formatYAML format = "yaml"
+	formatINI   format = "ini"
+	formatJSON  format = "json"
+	formatJSONC format = "jsonc"
+	formatTOML  format = "toml"
+	formatYAML  format = "yaml"
+	formatXML   format = "xml"
 )
 
 type position int
@@ -70,6 +94,7 @@ type FileOption func(*fileOptions)
 
 type fileOptions struct {
 	forceRoot bool
+	rootName  string
 }
 
 // WithRoot forces edits of the file through the root hook (sudo). Normally the
@@ -78,6 +103,14 @@ type fileOptions struct {
 func WithRoot() FileOption {
 	return func(o *fileOptions) {
 		o.forceRoot = true
+	}
+}
+
+// WithRootElement sets the root element name used when an XML file is created
+// from scratch. It is ignored for other formats and for existing XML files.
+func WithRootElement(name string) FileOption {
+	return func(o *fileOptions) {
+		o.rootName = name
 	}
 }
 
@@ -127,11 +160,19 @@ func RequireSection() EntryOption {
 	return func(o *entryOptions) { o.requireSection = true }
 }
 
-// File is a handle for a configuration file and a current section path.
-// Section returns a new handle, so one file handle can be reused.
+// pathSegment is one step of a File path: either an object key or an array
+// index.
+type pathSegment struct {
+	key     string
+	index   int
+	isIndex bool
+}
+
+// File is a handle for a configuration file and a current path inside it.
+// Section and Index return new handles, so one file handle can be reused.
 type File struct {
-	res     *fileResource
-	section []string
+	res  *fileResource
+	path []pathSegment
 }
 
 // INI opens an INI file. Section names are a single path segment; keys live
@@ -145,6 +186,12 @@ func JSON(path string, opts ...FileOption) *File {
 	return newFileHandle(path, formatJSON, opts...)
 }
 
+// JSONC opens a JSON file that may contain // and /* */ comments and trailing
+// commas. Comments outside changed parts of the file are preserved.
+func JSONC(path string, opts ...FileOption) *File {
+	return newFileHandle(path, formatJSONC, opts...)
+}
+
 // TOML opens a TOML file. Section segments select (possibly nested) tables.
 func TOML(path string, opts ...FileOption) *File {
 	return newFileHandle(path, formatTOML, opts...)
@@ -155,18 +202,169 @@ func YAML(path string, opts ...FileOption) *File {
 	return newFileHandle(path, formatYAML, opts...)
 }
 
-// Section returns a handle for the given section, table or nested object path.
-// With no arguments it selects the root (top-level) of the file.
+// XML opens an XML file. A Section segment selects a child element by name;
+// keys starting with "@" address attributes and "#text" addresses the text
+// content. Index selects the i-th matching repeated element.
+func XML(path string, opts ...FileOption) *File {
+	return newFileHandle(path, formatXML, opts...)
+}
+
+// Section selects the given key path from the file root, replacing the
+// current path. With no arguments it selects the root. To extend the current
+// path (for example, after Index), use Child.
 func (f *File) Section(path ...string) *File {
-	return &File{
-		res:     f.res,
-		section: append([]string(nil), path...),
+	next := make([]pathSegment, 0, len(path))
+	for _, key := range path {
+		next = append(next, pathSegment{key: key})
 	}
+	return &File{
+		res:  f.res,
+		path: next,
+	}
+}
+
+// Child descends into the given keys relative to the current handle. It is
+// especially useful after Index, where Section would start over from the root:
+//
+//	app.Section("servers").Index(0).Child("limits").Ensure("port", 8080)
+func (f *File) Child(path ...string) *File {
+	next := append([]pathSegment(nil), f.path...)
+	for _, key := range path {
+		next = append(next, pathSegment{key: key})
+	}
+	return &File{res: f.res, path: next}
+}
+
+// Index descends into the array or sequence element at index i of the current
+// path. The index is zero-based and refers to the array at the moment the
+// operation is applied.
+func (f *File) Index(i int) *File {
+	next := append([]pathSegment(nil), f.path...)
+	next = append(next, pathSegment{index: i, isIndex: true})
+	return &File{res: f.res, path: next}
 }
 
 // Ensure declares that key under the current section must exist with value.
 // It returns f for chaining.
 func (f *File) Ensure(key string, value any, opts ...EntryOption) *File {
+	target := append(append([]pathSegment(nil), f.path...), pathSegment{key: key})
+	e := entry{
+		path:     target,
+		op:       opEnsure,
+		key:      key,
+		value:    value,
+		opts:     newEntryOptions(opts),
+		rootName: f.res.rootName,
+	}
+	if keys, ok := keyOnlyPath(f.path); ok {
+		e.section = keys
+	}
+	f.res.entries = append(f.res.entries, e)
+	return f
+}
+
+// EnsureValue declares that the node at the current path must have the given
+// value. With an indexed path it sets the array element; with a key path it is
+// equivalent to Ensure on the parent for that key.
+func (f *File) EnsureValue(value any, opts ...EntryOption) *File {
+	e := entry{
+		path:     append([]pathSegment(nil), f.path...),
+		op:       opEnsureValue,
+		value:    value,
+		opts:     newEntryOptions(opts),
+		rootName: f.res.rootName,
+	}
+	if n := len(e.path); n > 0 && !e.path[n-1].isIndex {
+		e.key = e.path[n-1].key
+		if keys, ok := keyOnlyPath(e.path[:n-1]); ok {
+			e.section = keys
+		}
+	}
+	f.res.entries = append(f.res.entries, e)
+	return f
+}
+
+// Remove removes an entry from the current object/section. With no key it
+// removes the node selected by the current path (a section/table/object). With
+// one key it removes that key from the current object. Removing a missing entry
+// is a no-op, so the operation is idempotent. Removing an array element by
+// index is not supported; use RemoveValue, Truncate, or Ensure with the whole
+// array.
+func (f *File) Remove(key ...string) *File {
+	switch len(key) {
+	case 0:
+		e := entry{
+			path:     append([]pathSegment(nil), f.path...),
+			op:       opRemove,
+			rootName: f.res.rootName,
+		}
+		if keys, ok := keyOnlyPath(f.path); ok {
+			e.section = keys
+		}
+		f.res.entries = append(f.res.entries, e)
+	case 1:
+		target := append(append([]pathSegment(nil), f.path...), pathSegment{key: key[0]})
+		e := entry{
+			path:     target,
+			op:       opRemove,
+			key:      key[0],
+			rootName: f.res.rootName,
+		}
+		if keys, ok := keyOnlyPath(f.path); ok {
+			e.section = keys
+		}
+		f.res.entries = append(f.res.entries, e)
+	default:
+		f.res.entries = append(f.res.entries, entry{
+			path:     append([]pathSegment(nil), f.path...),
+			op:       opRemove,
+			rootName: f.res.rootName,
+			err:      fmt.Errorf("Remove/Unset accepts at most one key, got %d", len(key)),
+		})
+	}
+	return f
+}
+
+// Unset is an alias for Remove.
+func (f *File) Unset(key ...string) *File {
+	return f.Remove(key...)
+}
+
+// RemoveValue removes every element equal to value from the array at the
+// current path. The comparison is semantic (like Ensure). If the target is
+// missing the operation is a no-op, so the operation is idempotent.
+func (f *File) RemoveValue(value any) *File {
+	e := entry{
+		path:     append([]pathSegment(nil), f.path...),
+		op:       opRemoveValue,
+		value:    value,
+		rootName: f.res.rootName,
+	}
+	if keys, ok := keyOnlyPath(f.path); ok {
+		e.section = keys
+	}
+	f.res.entries = append(f.res.entries, e)
+	return f
+}
+
+// Truncate keeps at most the first n elements of the array at the current path
+// and removes the rest. Truncating to a length that is already satisfied is a
+// no-op. If the target is missing the operation is a no-op.
+func (f *File) Truncate(n int) *File {
+	e := entry{
+		path:     append([]pathSegment(nil), f.path...),
+		op:       opTruncate,
+		value:    n,
+		rootName: f.res.rootName,
+	}
+	if keys, ok := keyOnlyPath(f.path); ok {
+		e.section = keys
+	}
+	f.res.entries = append(f.res.entries, e)
+	return f
+}
+
+func newEntryOptions(opts []EntryOption) entryOptions {
 	eo := entryOptions{
 		position:        positionEnd,
 		sectionPosition: positionEnd,
@@ -176,20 +374,57 @@ func (f *File) Ensure(key string, value any, opts ...EntryOption) *File {
 			opt(&eo)
 		}
 	}
-	f.res.entries = append(f.res.entries, entry{
-		section: append([]string(nil), f.section...),
-		key:     key,
-		value:   value,
-		opts:    eo,
-	})
-	return f
+	return eo
+}
+
+// keyOnlyPath returns the keys of path if it contains no array indices.
+func keyOnlyPath(path []pathSegment) ([]string, bool) {
+	keys := make([]string, 0, len(path))
+	for _, step := range path {
+		if step.isIndex {
+			return nil, false
+		}
+		keys = append(keys, step.key)
+	}
+	return keys, true
+}
+
+type entryOp int
+
+const (
+	opEnsure entryOp = iota
+	opEnsureValue
+	opRemove
+	opRemoveValue
+	opTruncate
+)
+
+func opName(op entryOp) string {
+	switch op {
+	case opEnsure:
+		return "Ensure"
+	case opEnsureValue:
+		return "EnsureValue"
+	case opRemove:
+		return "Remove"
+	case opRemoveValue:
+		return "RemoveValue"
+	case opTruncate:
+		return "Truncate"
+	default:
+		return fmt.Sprintf("operation(%d)", int(op))
+	}
 }
 
 type entry struct {
-	section []string
-	key     string
-	value   any
-	opts    entryOptions
+	path     []pathSegment
+	op       entryOp
+	key      string
+	value    any
+	opts     entryOptions
+	err      error
+	rootName string   // XML root element name for new files
+	section  []string // legacy key-only prefix, kept for handlers that predate paths
 }
 
 type fileResource struct {
@@ -197,6 +432,7 @@ type fileResource struct {
 	path      string
 	format    format
 	forceRoot bool
+	rootName  string
 	entries   []entry
 	hook      archconf.Hook
 	initErr   error
@@ -232,6 +468,7 @@ func newFileHandle(path string, f format, opts ...FileOption) *File {
 		path:      abs,
 		format:    f,
 		forceRoot: o.forceRoot,
+		rootName:  o.rootName,
 	}
 	res.hook = archconf.Hook{
 		Name: res.key,
@@ -247,6 +484,12 @@ func newFileHandle(path string, f format, opts ...FileOption) *File {
 		}
 		if o.forceRoot {
 			registered.forceRoot = true
+		}
+		if o.rootName != "" {
+			registered.rootName = o.rootName
+			for i := range registered.entries {
+				registered.entries[i].rootName = o.rootName
+			}
 		}
 		res = registered
 	}
@@ -275,7 +518,7 @@ func (r *fileResource) Validate() error {
 			errs = append(errs, fmt.Errorf("entry %s: %w", label, err))
 			continue
 		}
-		sig := entrySignature(e)
+		sig := entrySignature(r.format, e)
 		if seen[sig] {
 			errs = append(errs, fmt.Errorf("duplicate entry %s", label))
 			continue
@@ -380,8 +623,25 @@ func (p *filePlan) Title() string {
 }
 
 func (p *filePlan) Summary() string {
-	return fmt.Sprintf("ensure %s in %s",
-		countLabel(len(p.entries), "entry", "entries"), p.path)
+	ensureCount, removeCount := 0, 0
+	for _, e := range p.entries {
+		switch e.op {
+		case opEnsure, opEnsureValue:
+			ensureCount++
+		default:
+			removeCount++
+		}
+	}
+	switch {
+	case ensureCount > 0 && removeCount == 0:
+		return fmt.Sprintf("ensure %s in %s", countLabel(ensureCount, "entry", "entries"), p.path)
+	case ensureCount == 0 && removeCount > 0:
+		return fmt.Sprintf("remove %s in %s", countLabel(removeCount, "entry", "entries"), p.path)
+	default:
+		return fmt.Sprintf("ensure %s, remove %s in %s",
+			countLabel(ensureCount, "entry", "entries"),
+			countLabel(removeCount, "entry", "entries"), p.path)
+	}
 }
 
 func (p *filePlan) Details() []string {
@@ -402,30 +662,93 @@ func countLabel(n int, singular, plural string) string {
 	return fmt.Sprintf("%d %s", n, plural)
 }
 
-func entrySignature(e entry) string {
-	return strings.Join(e.section, "\x00") + "\x01" + e.key
+func entrySignature(f format, e entry) string {
+	if f == formatINI {
+		kind := "key"
+		if e.key == "" {
+			kind = "section"
+		}
+		return kind + "\x00" + pathSignature(e.path)
+	}
+	// RemoveValue and Truncate can both be applied to the same array (in
+	// declaration order), so they distinguish themselves from each other and
+	// from whole-value operations on the same path.
+	if e.op == opRemoveValue || e.op == opTruncate {
+		return opName(e.op) + "\x00" + pathSignature(e.path)
+	}
+	return pathSignature(e.path)
+}
+
+func pathSignature(path []pathSegment) string {
+	var b strings.Builder
+	for _, step := range path {
+		if step.isIndex {
+			fmt.Fprintf(&b, "i%d\x00", step.index)
+		} else {
+			b.WriteString("k")
+			b.WriteString(step.key)
+			b.WriteString("\x00")
+		}
+	}
+	return b.String()
+}
+
+func pathLabel(path []pathSegment) string {
+	var b strings.Builder
+	for _, step := range path {
+		if step.isIndex {
+			fmt.Fprintf(&b, "[%d]", step.index)
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('.')
+		}
+		b.WriteString(step.key)
+	}
+	return b.String()
+}
+
+func entryTargetLabel(f format, e entry) string {
+	if f == formatINI {
+		section := strings.Join(e.section, ".")
+		switch {
+		case e.key != "" && section != "":
+			return "[" + section + "] " + e.key
+		case e.key != "":
+			return e.key
+		case section != "":
+			return "[" + section + "]"
+		}
+	}
+	return pathLabel(e.path)
 }
 
 func entryLabel(f format, e entry) string {
-	section := strings.Join(e.section, ".")
-	var prefix string
-	if section != "" {
-		if f == formatINI {
-			prefix = "[" + section + "] "
-		} else {
-			prefix = section + "."
-		}
+	target := entryTargetLabel(f, e)
+	var label string
+	switch e.op {
+	case opEnsure, opEnsureValue:
+		label = target + " = " + displayValue(e.value)
+	case opRemove:
+		label = "remove " + target
+	case opRemoveValue:
+		label = "remove " + displayValue(e.value) + " from " + target
+	case opTruncate:
+		label = fmt.Sprintf("truncate %s to %s", target, displayValue(e.value))
+	default:
+		label = target
 	}
-	label := prefix + e.key + " = " + displayValue(e.value)
 	var flags []string
-	if e.opts.position == positionBeginning {
-		flags = append(flags, "beginning")
-	}
-	if e.opts.sectionPosition == positionBeginning {
-		flags = append(flags, "section at beginning")
-	}
-	if e.opts.onlyIfMissing {
-		flags = append(flags, "only if missing")
+	if e.op == opEnsure || e.op == opEnsureValue {
+		if e.opts.position == positionBeginning {
+			flags = append(flags, "beginning")
+		}
+		if e.opts.sectionPosition == positionBeginning {
+			flags = append(flags, "section at beginning")
+		}
+		if e.opts.onlyIfMissing {
+			flags = append(flags, "only if missing")
+		}
 	}
 	if e.opts.requireSection {
 		flags = append(flags, "section required")
@@ -455,44 +778,90 @@ func displayValue(v any) string {
 }
 
 func validateEntry(f format, e entry) error {
-	var errs []error
-	if len(e.section) > 0 {
-		if err := validateSectionPath(f, e.section); err != nil {
-			errs = append(errs, err)
-		}
+	if e.err != nil {
+		return e.err
 	}
-	if err := validateKey(f, e.key); err != nil {
+	var errs []error
+	switch e.op {
+	case opEnsure, opEnsureValue, opRemove, opRemoveValue, opTruncate:
+	default:
+		errs = append(errs, fmt.Errorf("unknown operation %s", opName(e.op)))
+	}
+	if err := validateEntryPath(f, e); err != nil {
 		errs = append(errs, err)
 	}
-	if err := validateValueForFormat(f, e.value); err != nil {
+	if err := validateEntryOptions(e); err != nil {
+		errs = append(errs, err)
+	}
+	if err := validateEntryValue(f, e); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
 
-func validateSectionPath(f format, section []string) error {
+func validateEntryPath(f format, e entry) error {
 	if f == formatINI {
-		if len(section) != 1 {
-			return fmt.Errorf("INI supports exactly one section name, got %d segments", len(section))
-		}
-		if err := validateINISection(section[0]); err != nil {
-			return err
-		}
-		return nil
+		return validateINIPath(e)
 	}
-	for _, seg := range section {
-		if err := validateStructuralName("section", seg); err != nil {
-			return err
+	var errs []error
+	for _, step := range e.path {
+		if step.isIndex {
+			if step.index < 0 {
+				errs = append(errs, fmt.Errorf("array index must be non-negative, got %d", step.index))
+			}
+			continue
 		}
+		if err := validateStructuralName("key", step.key); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	switch e.op {
+	case opEnsure:
+		if len(e.path) == 0 {
+			errs = append(errs, errors.New("Ensure requires a key"))
+		} else if e.path[len(e.path)-1].isIndex {
+			errs = append(errs, errors.New("Ensure requires a key as the last path segment"))
+		}
+	case opEnsureValue, opRemoveValue, opTruncate:
+		if len(e.path) == 0 {
+			errs = append(errs, fmt.Errorf("%s requires a target path", opName(e.op)))
+		}
+	case opRemove:
+		if len(e.path) == 0 {
+			errs = append(errs, errors.New("cannot remove the file root"))
+		} else if e.path[len(e.path)-1].isIndex {
+			errs = append(errs, errors.New("removing an array element by index is positional and not idempotent; use RemoveValue, Truncate, or Ensure with the whole array"))
+		}
+	}
+	if f == formatXML {
+		if err := validateXMLEntry(e); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func validateEntryOptions(e entry) error {
+	if e.opts.onlyIfMissing && e.op != opEnsure && e.op != opEnsureValue {
+		return errors.New("OnlyIfMissing is only valid for Ensure/EnsureValue")
 	}
 	return nil
 }
 
-func validateKey(f format, key string) error {
-	if f == formatINI {
-		return validateINIKey(key)
+func validateEntryValue(f format, e entry) error {
+	switch e.op {
+	case opEnsure, opEnsureValue, opRemoveValue:
+		return validateValueForFormat(f, e.value)
+	case opTruncate:
+		n, ok := e.value.(int)
+		if !ok {
+			return fmt.Errorf("Truncate length must be int, got %T", e.value)
+		}
+		if n < 0 {
+			return fmt.Errorf("Truncate length must be non-negative, got %d", n)
+		}
 	}
-	return validateStructuralName("key", key)
+	return nil
 }
 
 func validateStructuralName(kind, name string) error {
@@ -510,12 +879,14 @@ func validateValueForFormat(f format, v any) error {
 	switch f {
 	case formatINI:
 		_, err = encodeINIValue(v)
-	case formatJSON:
+	case formatJSON, formatJSONC:
 		_, err = json.Marshal(v)
 	case formatTOML:
 		_, err = encodeTOMLValue(v)
 	case formatYAML:
 		err = validateYAMLValue(v)
+	case formatXML:
+		err = validateXMLValue(v)
 	default:
 		err = fmt.Errorf("unsupported format %q", f)
 	}
@@ -531,10 +902,14 @@ func applyFormat(f format, content string, entries []entry) (string, bool, error
 		return applyINI(content, entries)
 	case formatJSON:
 		return applyJSON(content, entries)
+	case formatJSONC:
+		return applyJSONC(content, entries)
 	case formatTOML:
 		return applyTOML(content, entries)
 	case formatYAML:
 		return applyYAML(content, entries)
+	case formatXML:
+		return applyXML(content, entries)
 	default:
 		return "", false, fmt.Errorf("unsupported format %q", f)
 	}

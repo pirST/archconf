@@ -255,6 +255,61 @@ func TestININewSectionPositions(t *testing.T) {
 	})
 }
 
+func TestINIRemove(t *testing.T) {
+	ct := setupConfigTest(t)
+	path := ct.path("remove.ini")
+	writeTestFile(t, path, "# top\nroot = 1\n[keep]\nx = 1\n[remove]\ny = 2\n; comment\n[last]\nz = 3\n")
+	INI(path).
+		Remove("root").
+		Section("keep").Remove("x").
+		Section("remove").Remove()
+	var out bytes.Buffer
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+	want := "# top\n[keep]\n[last]\nz = 3\n"
+	if got := readTestFile(t, path); got != want {
+		t.Fatalf("file = %q, want %q", got, want)
+	}
+	for _, s := range []string{"remove 3 entries in " + path, "remove root", "remove [keep] x", "remove [remove]"} {
+		if !strings.Contains(out.String(), s) {
+			t.Errorf("stdout missing %q:\n%s", s, out.String())
+		}
+	}
+
+	resetConfigQueue(t)
+	INI(path).
+		Remove("root").
+		Section("keep").Remove("x").
+		Section("remove").Remove()
+	out.Reset()
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("second Run() error: %v", err)
+	}
+	if !strings.Contains(out.String(), "Nothing to do: system already matches the configuration.") {
+		t.Fatalf("second run was not idempotent:\n%s", out.String())
+	}
+}
+
+func TestINIMixedEnsureAndUnset(t *testing.T) {
+	ct := setupConfigTest(t)
+	path := ct.path("mixed.ini")
+	writeTestFile(t, path, "[a]\nx = 1\n")
+	INI(path).Section("a").Ensure("y", "2", AtEnd()).Unset("x")
+	var out bytes.Buffer
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+	if got, want := readTestFile(t, path), "[a]\ny = 2\n"; got != want {
+		t.Fatalf("file = %q, want %q", got, want)
+	}
+	for _, s := range []string{"ensure 1 entry, remove 1 entry in " + path, `[a] y = "2"`, "remove [a] x"} {
+		if !strings.Contains(out.String(), s) {
+			t.Errorf("stdout missing %q:\n%s", s, out.String())
+		}
+	}
+}
+
 func TestINIOnlyIfMissingAndRequireSection(t *testing.T) {
 	ct := setupConfigTest(t)
 	path := ct.path("opts.ini")
@@ -617,6 +672,30 @@ func TestConfigValidationErrors(t *testing.T) {
 		err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}})
 		if err == nil || !strings.Contains(err.Error(), "file path is empty") {
 			t.Fatalf("Run() error = %v", err)
+		}
+	})
+	t.Run("INI unsupported operations", func(t *testing.T) {
+		cases := []struct {
+			name string
+			set  func()
+			want string
+		}{
+			{"index", func() { INI(path).Section("a").Index(0).Ensure("x", 1) }, "does not support arrays"},
+			{"ensure value", func() { INI(path).Section("a").EnsureValue(1) }, "not supported for INI"},
+			{"remove value", func() { INI(path).Section("a").RemoveValue(1) }, "not supported for INI"},
+			{"truncate", func() { INI(path).Section("a").Truncate(1) }, "not supported for INI"},
+			{"remove root", func() { INI(path).Remove() }, "file root"},
+			{"remove multiple keys", func() { INI(path).Remove("a", "b") }, "at most one key"},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				resetConfigQueue(t)
+				tc.set()
+				err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}})
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("Run() error = %v, want %q", err, tc.want)
+				}
+			})
 		}
 	})
 	t.Run("duplicate across handles", func(t *testing.T) {

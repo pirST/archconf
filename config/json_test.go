@@ -197,3 +197,191 @@ func TestJSONValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestJSONArrayIndicesAndNestedPaths(t *testing.T) {
+	ct := setupConfigTest(t)
+	path := ct.path("arrays.json")
+	writeTestFile(t, path, `{
+  "servers": [
+    {
+      "host": "a",
+      "port": 1,
+      "limits": {
+        "max": 10
+      }
+    },
+    {
+      "host": "b"
+    }
+  ],
+  "args": ["x"]
+}
+`)
+	JSON(path).
+		Section("servers").Index(0).Ensure("port", 2).
+		Section("servers").Index(0).Child("limits").Ensure("max", 20).
+		Section("servers").Index(1).Ensure("port", 3).
+		Section("servers").Index(2).Ensure("host", "c").
+		Section("args").Index(1).EnsureValue("y")
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+	want := `{
+  "servers": [
+    {
+      "host": "a",
+      "port": 2,
+      "limits": {
+        "max": 20
+      }
+    },
+    {
+      "host": "b",
+      "port": 3
+    },
+    {
+      "host": "c"
+    }
+  ],
+  "args": ["x","y"]
+}
+`
+	if got := readTestFile(t, path); got != want {
+		t.Fatalf("file:\n%s\nwant:\n%s", got, want)
+	}
+
+	resetConfigQueue(t)
+	JSON(path).
+		Section("servers").Index(0).Ensure("port", 2).
+		Section("servers").Index(0).Child("limits").Ensure("max", 20).
+		Section("servers").Index(1).Ensure("port", 3).
+		Section("servers").Index(2).Ensure("host", "c").
+		Section("args").Index(1).EnsureValue("y")
+	var out bytes.Buffer
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("second Run() error: %v", err)
+	}
+	if !strings.Contains(out.String(), "Nothing to do: system already matches the configuration.") {
+		t.Fatalf("second run was not idempotent:\n%s", out.String())
+	}
+}
+
+func TestJSONEnsureValueWholeArrayAndOnlyIfMissing(t *testing.T) {
+	ct := setupConfigTest(t)
+	path := ct.path("array-value.json")
+	writeTestFile(t, path, "{\n  \"args\": [\"a\", \"b\"]\n}\n")
+	JSON(path).
+		Section("args").EnsureValue([]any{"c", "d"}).
+		Section("args").Index(0).EnsureValue("z", OnlyIfMissing())
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+	want := "{\n  \"args\": [\n    \"c\",\n    \"d\"\n  ]\n}\n"
+	if got := readTestFile(t, path); got != want {
+		t.Fatalf("file:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestJSONRemoveOperations(t *testing.T) {
+	ct := setupConfigTest(t)
+	path := ct.path("remove.json")
+	writeTestFile(t, path, `{
+  "keep": 1,
+  "legacy": {
+    "x": 1
+  },
+  "args": ["a", "b", "a", "c"],
+  "obj": {
+    "remove_me": true,
+    "stay": 2
+  }
+}
+`)
+	JSON(path).
+		Section("legacy").Remove().
+		Section("obj").Remove("remove_me").
+		Section("args").RemoveValue("a").
+		Section("args").Truncate(1)
+	var out bytes.Buffer
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+	want := `{
+  "keep": 1,
+  "args": ["b"],
+  "obj": {
+    "stay": 2
+  }
+}
+`
+	if got := readTestFile(t, path); got != want {
+		t.Fatalf("file:\n%s\nwant:\n%s", got, want)
+	}
+	for _, s := range []string{"remove 4 entries in " + path, "remove legacy", "remove obj.remove_me", `remove "a" from args`, "truncate args to 1"} {
+		if !strings.Contains(out.String(), s) {
+			t.Errorf("stdout missing %q:\n%s", s, out.String())
+		}
+	}
+
+	resetConfigQueue(t)
+	JSON(path).
+		Section("legacy").Remove().
+		Section("obj").Remove("remove_me").
+		Section("args").RemoveValue("a").
+		Section("args").Truncate(1)
+	out.Reset()
+	if err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &out, Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("second Run() error: %v", err)
+	}
+	if !strings.Contains(out.String(), "Nothing to do: system already matches the configuration.") {
+		t.Fatalf("second run was not idempotent:\n%s", out.String())
+	}
+}
+
+func TestJSONRemovalAndArrayValidation(t *testing.T) {
+	ct := setupConfigTest(t)
+	path := ct.path("bad-ops.json")
+	writeTestFile(t, path, "{\n  \"args\": [1, 2]\n}\n")
+
+	cases := []struct {
+		name string
+		set  func()
+		want string
+	}{
+		{"remove by index", func() { JSON(path).Section("args").Index(0).Remove() }, "positional"},
+		{"remove multiple keys", func() { JSON(path).Remove("a", "b") }, "at most one key"},
+		{"ensure value root", func() { JSON(path).EnsureValue(1) }, "requires a target path"},
+		{"truncate negative", func() { JSON(path).Section("args").Truncate(-1) }, "non-negative"},
+		{"remove root", func() { JSON(path).Remove() }, "file root"},
+		{"negative index", func() { JSON(path).Index(-1).Ensure("a", 1) }, "non-negative"},
+		{"ensure and remove same key", func() {
+			JSON(path).Ensure("a", 1)
+			JSON(path).Remove("a")
+		}, "duplicate entry"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resetConfigQueue(t)
+			tc.set()
+			err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Run() error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+
+	resetConfigQueue(t)
+	JSON(path).Section("missing").EnsureValue(1, RequireSection())
+	err := archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}})
+	if err == nil || !strings.Contains(err.Error(), "RequireSection") {
+		t.Fatalf("RequireSection error = %v", err)
+	}
+
+	resetConfigQueue(t)
+	writeTestFile(t, path, "{\n  \"scalar\": 1\n}\n")
+	JSON(path).Section("scalar").Truncate(1)
+	err = archconf.Run(context.Background(), archconf.Options{Yes: true, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}})
+	if err == nil || !strings.Contains(err.Error(), "not an array") {
+		t.Fatalf("Truncate non-array error = %v", err)
+	}
+}

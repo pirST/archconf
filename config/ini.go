@@ -34,6 +34,70 @@ func validateINIKey(key string) error {
 	return nil
 }
 
+func validateINIPath(e entry) error {
+	var errs []error
+	for _, step := range e.path {
+		if step.isIndex {
+			errs = append(errs, errors.New("INI does not support arrays or array indices"))
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	switch e.op {
+	case opEnsure:
+		switch len(e.path) {
+		case 0:
+			errs = append(errs, errors.New("Ensure requires a key"))
+		case 1:
+			if err := validateINIKey(e.path[0].key); err != nil {
+				errs = append(errs, err)
+			}
+		case 2:
+			if err := validateINISection(e.path[0].key); err != nil {
+				errs = append(errs, err)
+			}
+			if err := validateINIKey(e.path[1].key); err != nil {
+				errs = append(errs, err)
+			}
+		default:
+			errs = append(errs, fmt.Errorf("INI supports exactly one section name, got %d path segments", len(e.path)))
+		}
+	case opRemove:
+		if e.key != "" {
+			switch len(e.path) {
+			case 1:
+				if err := validateINIKey(e.path[0].key); err != nil {
+					errs = append(errs, err)
+				}
+			case 2:
+				if err := validateINISection(e.path[0].key); err != nil {
+					errs = append(errs, err)
+				}
+				if err := validateINIKey(e.path[1].key); err != nil {
+					errs = append(errs, err)
+				}
+			default:
+				errs = append(errs, fmt.Errorf("INI supports exactly one section name, got %d path segments", len(e.path)))
+			}
+			return errors.Join(errs...)
+		}
+		switch len(e.path) {
+		case 0:
+			errs = append(errs, errors.New("cannot remove the file root"))
+		case 1:
+			if err := validateINISection(e.path[0].key); err != nil {
+				errs = append(errs, err)
+			}
+		default:
+			errs = append(errs, fmt.Errorf("INI supports exactly one section name, got %d path segments", len(e.path)))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("operation %s is not supported for INI files", opName(e.op)))
+	}
+	return errors.Join(errs...)
+}
+
 func encodeINIValue(v any) (string, error) {
 	switch x := v.(type) {
 	case string:
@@ -120,6 +184,17 @@ type iniEntryLine struct {
 }
 
 func applyINIEntry(content string, e entry) (string, bool, error) {
+	switch e.op {
+	case opEnsure:
+		return applyINIEnsure(content, e)
+	case opRemove:
+		return applyINIRemove(content, e)
+	default:
+		return "", false, fmt.Errorf("operation %s is not supported for INI files", opName(e.op))
+	}
+}
+
+func applyINIEnsure(content string, e entry) (string, bool, error) {
 	if len(e.section) > 1 {
 		return "", false, fmt.Errorf("INI supports exactly one section name, got %d segments", len(e.section))
 	}
@@ -202,6 +277,58 @@ func applyINIEntry(content string, e entry) (string, bool, error) {
 	}
 	lines = insertLine(lines, insertAt, iniKeyText(indent, e.key, value))
 	return joinTextLines(lines, nl, trailing), true, nil
+}
+
+func applyINIRemove(content string, e entry) (string, bool, error) {
+	lines, nl, trailing := splitTextLines(content)
+	sections := parseINISections(lines)
+	sectionName := ""
+	if len(e.section) > 0 {
+		sectionName = e.section[0]
+	}
+	if e.key != "" {
+		start, end := 0, len(lines)
+		if len(sections) > 0 {
+			end = sections[0].header
+		}
+		if sectionName != "" {
+			sec := findINISection(sections, sectionName)
+			if sec == nil {
+				if e.opts.requireSection {
+					return "", false, fmt.Errorf("INI section [%s] does not exist (RequireSection)", sectionName)
+				}
+				return content, false, nil
+			}
+			start, end = sec.bodyStart, sec.end
+		}
+		entryLine, found := findINIKey(lines, start, end, e.key)
+		if !found {
+			return content, false, nil
+		}
+		lines = append(lines[:entryLine.index], lines[entryLine.index+1:]...)
+		return joinTextLines(lines, nl, trailing), true, nil
+	}
+	if sectionName == "" {
+		return "", false, errors.New("cannot remove the file root")
+	}
+	sec := findINISection(sections, sectionName)
+	if sec == nil {
+		if e.opts.requireSection {
+			return "", false, fmt.Errorf("INI section [%s] does not exist (RequireSection)", sectionName)
+		}
+		return content, false, nil
+	}
+	lines = append(lines[:sec.header], lines[sec.end:]...)
+	return joinTextLines(lines, nl, trailing), true, nil
+}
+
+func findINISection(sections []iniSectionInfo, name string) *iniSectionInfo {
+	for i := range sections {
+		if sections[i].name == name {
+			return &sections[i]
+		}
+	}
+	return nil
 }
 
 func parseINISections(lines []string) []iniSectionInfo {

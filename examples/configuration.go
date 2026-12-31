@@ -53,12 +53,40 @@ func main() {
 	env.Set("ARCHCONF_EXAMPLE", "1", env.ForUser(os.Getenv("USER")))
 
 	// Configuration files are edited declaratively: Section selects a
-	// section/table/object, Ensure adds or updates one entry, and
-	// AtBeginning/AtEnd controls where a new entry goes. Existing content
-	// outside declared entries is preserved.
+	// section/table/object and Ensure adds or updates one entry. Existing
+	// content outside declared entries is preserved, and entries that already
+	// match are not rewritten.
 	settings := config.JSON("~/.config/archconf-example/settings.json")
 	settings.Ensure("theme", "dark", config.AtBeginning())
 	settings.Section("editor").Ensure("tab_width", 4, config.AtEnd())
+
+	// Arrays are addressed by zero-based index. Missing containers and
+	// index == len(array) are created; indices beyond the end are an error.
+	settings.Section("servers").Index(0).Ensure("host", "localhost")
+	settings.Section("args").Index(0).EnsureValue("--verbose")
+
+	// Remove deletes a key, Remove() without a key deletes a section/object,
+	// and Unset is an alias. Removing something already absent is a no-op.
+	settings.Section("editor").Remove("old_option")
+	settings.Section("legacy").Remove()
+
+	// Array elements are removed by value or truncated from the end; removing
+	// by position would not be idempotent, so it is intentionally rejected.
+	settings.Section("args").RemoveValue("--debug")
+	settings.Section("args").Truncate(8)
+
+	// JSONC accepts // and /* */ comments and trailing commas while preserving
+	// them outside the changed entries.
+	jsonc := config.JSONC("~/.config/archconf-example/settings.jsonc")
+	jsonc.Ensure("theme", "dark")
+	jsonc.Section("args").Index(0).EnsureValue("--verbose")
+
+	// XML maps elements to paths: a key selects a child element, @attr and
+	// #text address an attribute or text, and repeated elements are indexed.
+	// Creating a new XML file requires the root element name.
+	xmlCfg := config.XML("~/.config/archconf-example/settings.xml", config.WithRootElement("configuration"))
+	xmlCfg.Section("server").Ensure("@enabled", true)
+	xmlCfg.Section("server").Ensure("host", "localhost")
 
 	// AUR targets are built from source as the current user. AURs declares
 	// several packages and Each attaches a hook to each of them.
