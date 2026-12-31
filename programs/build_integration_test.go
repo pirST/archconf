@@ -1,6 +1,6 @@
 //go:build integration
 
-package install
+package programs
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 // TestIntegrationBuildSmallAURPackage clones and builds a tiny AUR package
 // without installing it. Run it with:
 //
-//	go test -tags integration ./install -run TestIntegrationBuildSmallAURPackage -v
+//	go test -tags integration ./programs -run TestIntegrationBuildSmallAURPackage -v
 func TestIntegrationBuildSmallAURPackage(t *testing.T) {
 	for _, tool := range []string{"git", "makepkg"} {
 		if _, err := exec.LookPath(tool); err != nil {

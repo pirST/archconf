@@ -552,7 +552,7 @@ import (
 	"context"
 
 	"github.com/pirST/archconf"
-	_ "github.com/pirST/archconf/install"
+	_ "github.com/pirST/archconf/programs"
 )
 
 func main() {

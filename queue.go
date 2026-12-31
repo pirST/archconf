@@ -120,9 +120,10 @@ func Always(fn HookFunc, opts ...HookOption) {
 // OnStage registers a callback that runs on every update at the given stage.
 // Callbacks are skipped during --dry-run.
 //
-// For code tied to a package installation, use the PreInstall and PostInstall
-// methods of install.Package instead: those callbacks run only when the package
-// is actually going to be installed or updated.
+// For code tied to a package, use the methods of programs.Package instead:
+// PreInstall and PostInstall run only when the package is actually installed or
+// updated, while Ensure runs after the package stage on every update. OnStage
+// and Always are for actions that are not tied to a package handle.
 func OnStage(stage Stage, fn HookFunc, opts ...HookOption) {
 	registerStageHook(stage, fmt.Sprintf("stage-%d", stage), fn, opts)
 }

@@ -1,4 +1,4 @@
-package install
+package programs
 
 import (
 	"bytes"
@@ -97,6 +97,56 @@ func TestAURReturnsSameHandleAndRegistersGroup(t *testing.T) {
 	}
 	if got := g.Stage(); got != archconf.StageAURPackages {
 		t.Fatalf("Stage() = %v, want StageAURPackages", got)
+	}
+}
+
+func TestAppsAndAURsAcceptMultipleNames(t *testing.T) {
+	cleanQueue(t)
+
+	packages := Apps("jq", "neovim", "jq")
+	if got, want := strings.Join(packages.Names(), ","), "jq,neovim"; got != want {
+		t.Fatalf("Apps names = %q, want %q", got, want)
+	}
+	if packages[0] != App("jq") || packages[1] != App("neovim") {
+		t.Fatal("Apps returned handles that differ from App")
+	}
+
+	var visited []string
+	packages.Each(func(p *Package) {
+		visited = append(visited, p.Name())
+	})
+	if got, want := strings.Join(visited, ","), "jq,neovim"; got != want {
+		t.Fatalf("Each visited = %q, want %q", got, want)
+	}
+
+	noop := func(context.Context) error { return nil }
+	packages.PreInstall(noop)
+	packages.PostInstall(noop)
+	g := archconf.Lookup(repoKey).(*repoGroup)
+	if got, want := strings.Join(hookNames(g.Hooks()), ","), "repo/jq: PreInstall,repo/jq: PostInstall,repo/neovim: PreInstall,repo/neovim: PostInstall"; got != want {
+		t.Fatalf("hooks = %q, want %q", got, want)
+	}
+
+	cleanQueue(t)
+	aurPackages := AURs("paru", "spotify")
+	if got, want := strings.Join(aurPackages.Names(), ","), "paru,spotify"; got != want {
+		t.Fatalf("AURs names = %q, want %q", got, want)
+	}
+	if aurPackages[0] != AUR("paru") || aurPackages[1] != AUR("spotify") {
+		t.Fatal("AURs returned handles that differ from AUR")
+	}
+	aurGroupRes := archconf.Lookup(aurKey).(*aurGroup)
+	aurPackages.PreInstall(noop)
+	if got, want := strings.Join(hookNames(aurGroupRes.Hooks()), ","), "aur/paru: PreInstall,aur/spotify: PreInstall"; got != want {
+		t.Fatalf("AUR hooks = %q, want %q", got, want)
+	}
+
+	cleanQueue(t)
+	if got := Apps(); len(got) != 0 {
+		t.Fatalf("Apps() returned %d handles, want 0", len(got))
+	}
+	if archconf.Lookup(repoKey) != nil {
+		t.Fatal("Apps() with no names registered a package resource")
 	}
 }
 

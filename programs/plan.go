@@ -1,4 +1,4 @@
-package install
+package programs
 
 import (
 	"fmt"
@@ -143,7 +143,7 @@ func (p *aurPlan) repoPackageNames() []string {
 }
 
 // repoTargetNames returns the repository packages explicitly listed as
-// targets. AUR targets resolved through install.AUR always come from the AUR,
+// targets. AUR targets resolved through programs.AUR always come from the AUR,
 // so this list is normally empty; it keeps manually constructed plans correct.
 func (p *aurPlan) repoTargetNames() []string {
 	var names []string

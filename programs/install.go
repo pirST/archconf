@@ -1,27 +1,39 @@
-// Package install provides the package installation resources of archconf.
+// Package programs provides the package installation resources of archconf.
 //
-// App declares a package from the configured pacman repositories and AUR
-// declares a package from the Arch User Repository. Both return a *Package
-// handle that can be used to attach pre- and post-install callbacks:
+// App declares a package from the configured pacman repositories, Apps declares
+// several repository packages, and AUR/AURs do the same for the Arch User
+// Repository. App and AUR return a *Package handle, while Apps and AURs return
+// a Packages collection of handles. Both forms can be used to attach pre- and
+// post-install callbacks and convergence callbacks:
 //
 //	func main() {
 //		defer archconf.Apply()
 //
-//		install.App("base-devel")
-//		neovim := install.App("neovim")
+//		programs.App("base-devel")
+//		programs.Apps("git", "neovim")
+//		neovim := programs.App("neovim")
 //		neovim.PostInstall(func(context.Context) error {
 //			return nil
 //		})
-//		install.AUR("paru")
+//		neovim.Ensure(func(context.Context) error {
+//			return nil
+//		})
+//		programs.AUR("paru")
 //	}
+//
+// PreInstall and PostInstall are event hooks: they run only when the package is
+// actually installed or updated by the plan. Ensure is a convergence hook: it
+// runs after the package stage on every update for every declared handle, even
+// when the package is already up to date or no package changes are needed.
 //
 // Repository packages are planned read-only through libalpm
 // (StageRepoPackages) and installed with pacman. AUR packages are resolved
 // through the AUR RPC, built as the calling user with git and makepkg and
 // installed with pacman (StageAURPackages). Privileged steps run through
 // sys.RunRoot, which prefixes them with sudo when needed. The package never
-// synchronizes pacman databases.
-package install
+// performs a full system upgrade; sync databases are refreshed by Prepare
+// unless --dry-run or --no-refresh is used.
+package programs
 
 import (
 	"errors"
@@ -51,14 +63,25 @@ func (k pkgKind) String() string {
 }
 
 // Package is a handle for a package requested from the repositories or the
-// AUR. Handles are created by App and AUR and belong to the current update
-// (the queue is drained by archconf.Run).
+// AUR. Handles are created by App, Apps, AUR, and AURs and belong to the
+// current update (the queue is drained by archconf.Run).
 type Package struct {
 	name string
 	kind pkgKind
 	pre  []hookEntry
 	post []hookEntry
 }
+
+// Packages is a collection of package handles returned by Apps and AURs. It is
+// a slice, so its elements can be iterated over or indexed directly.
+//
+// PreInstall, PostInstall and Ensure apply a hook to every package in the
+// collection. Event hooks run once for each package that is actually installed
+// or updated; Ensure runs once for every declared package on each update, so
+// with several packages it can run several times. Use Each to attach
+// per-package hooks or archconf.OnStage for a single hook for the whole
+// collection.
+type Packages []*Package
 
 // hookEntry pairs a hook with the default and short names assigned to it so
 // the plan can show readable hook names while hook.Name keeps the fully
@@ -87,12 +110,51 @@ func App(name string) *Package {
 	return repoGroupResource().add(name)
 }
 
+// Apps adds names to the packages installed or updated from the configured
+// pacman repositories and returns their handles. Passing several names is
+// equivalent to calling App once per name; duplicate names in one call are
+// ignored and order is preserved. Passing no names is a no-op.
+func Apps(names ...string) Packages {
+	if len(names) == 0 {
+		return nil
+	}
+	return addPackages(repoGroupResource().add, names)
+}
+
 // AUR adds name to the packages built and installed from the Arch User
 // Repository and returns its handle. The target is always resolved in the AUR;
 // its dependencies still prefer repository packages. Calling AUR again for the
 // same name returns the same handle.
 func AUR(name string) *Package {
 	return aurGroupResource().add(name)
+}
+
+// AURs adds names to the packages built and installed from the Arch User
+// Repository and returns their handles. Each target is always resolved in the
+// AUR; its dependencies still prefer repository packages. Passing several
+// names is equivalent to calling AUR once per name; duplicate names in one call
+// are ignored and order is preserved. Passing no names is a no-op.
+func AURs(names ...string) Packages {
+	if len(names) == 0 {
+		return nil
+	}
+	return addPackages(aurGroupResource().add, names)
+}
+
+// addPackages adds names in order and returns their handles, dropping
+// duplicates that resolve to the same package handle.
+func addPackages(add func(string) *Package, names []string) Packages {
+	packages := make(Packages, 0, len(names))
+	seen := make(map[*Package]struct{}, len(names))
+	for _, name := range names {
+		p := add(name)
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		packages = append(packages, p)
+	}
+	return packages
 }
 
 func repoGroupResource() *repoGroup {
@@ -127,6 +189,31 @@ func (p *Package) PostInstall(fn archconf.HookFunc, opts ...archconf.HookOption)
 	return p
 }
 
+// Ensure registers fn to run after the package stage on every update, even when
+// this package is already installed and up to date, is skipped by
+// --no-upgrade, or no package changes are needed. It is intended for
+// idempotent configuration that restores the desired state of the package on
+// each update.
+//
+// Ensure hooks run at StageAfterPackages, after repository and AUR packages
+// have been applied. If installing or updating a package fails, Ensure hooks
+// are not run. A failed Ensure hook is retried on the next update. The hook is
+// skipped during --dry-run.
+//
+// The callback is arbitrary Go code and is executed on every update; make it
+// idempotent, or use archconf.WithCondition to skip it when the desired state
+// is already present. Use PostInstall for code that must run only when the
+// package is actually installed or updated. WithRoot, WithName and
+// WithCondition are supported; standard root-hook rules apply.
+func (p *Package) Ensure(fn archconf.HookFunc, opts ...archconf.HookOption) *Package {
+	defaultName := fmt.Sprintf("%s/%s: Ensure", p.kind, p.name)
+	options := make([]archconf.HookOption, 0, len(opts)+1)
+	options = append(options, archconf.WithName(defaultName))
+	options = append(options, opts...)
+	archconf.OnStage(archconf.StageAfterPackages, fn, options...)
+	return p
+}
+
 // newHook builds a hook with a stable ID that is identical when the
 // configuration's main function is executed again in a root-hook process.
 func (p *Package) newHook(fn archconf.HookFunc, stage, label string, index int, opts []archconf.HookOption) hookEntry {
@@ -156,6 +243,56 @@ func (p *Package) hooks() []archconf.Hook {
 		hooks = append(hooks, entry.hook)
 	}
 	return hooks
+}
+
+// PreInstall registers fn to run before every package in the collection is
+// installed or updated. If several packages are planned, fn runs once for
+// each of them.
+func (ps Packages) PreInstall(fn archconf.HookFunc, opts ...archconf.HookOption) Packages {
+	for _, p := range ps {
+		p.PreInstall(fn, opts...)
+	}
+	return ps
+}
+
+// PostInstall registers fn to run after every package in the collection has
+// been installed or updated successfully. If several packages are planned, fn
+// runs once for each of them.
+func (ps Packages) PostInstall(fn archconf.HookFunc, opts ...archconf.HookOption) Packages {
+	for _, p := range ps {
+		p.PostInstall(fn, opts...)
+	}
+	return ps
+}
+
+// Ensure registers fn as a convergence hook for every package in the
+// collection. It runs once per package after the package stage on every
+// update, even if the packages are already installed or no package changes are
+// needed. Use Each to attach different hooks per package, or archconf.OnStage
+// for one hook for the whole collection.
+func (ps Packages) Ensure(fn archconf.HookFunc, opts ...archconf.HookOption) Packages {
+	for _, p := range ps {
+		p.Ensure(fn, opts...)
+	}
+	return ps
+}
+
+// Each calls fn for every package in the collection, preserving order. It
+// returns ps so calls can be chained.
+func (ps Packages) Each(fn func(*Package)) Packages {
+	for _, p := range ps {
+		fn(p)
+	}
+	return ps
+}
+
+// Names returns the package names in registration order.
+func (ps Packages) Names() []string {
+	names := make([]string, len(ps))
+	for i, p := range ps {
+		names[i] = p.name
+	}
+	return names
 }
 
 // packageSet is the shared handle registry of the repository and AUR

@@ -1,4 +1,4 @@
-package install
+package programs
 
 import (
 	"context"
@@ -23,7 +23,7 @@ import (
 // failed download leaves no installed packages behind. Consequently, a VCS
 // source that needs a client from makedepends other than git (hg, svn, bzr or
 // fossil) requires that client to be installed before the update, for example
-// explicitly via install.App("mercurial").
+// explicitly via programs.App("mercurial").
 func (p *aurPlan) apply(ctx context.Context, env *archconf.Env, pre, post []archconf.Hook) error {
 	e := environment(env)
 	if err := ctx.Err(); err != nil {

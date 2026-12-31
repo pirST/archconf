@@ -10,25 +10,29 @@
 //	import (
 //		"context"
 //		"github.com/pirST/archconf"
-//		"github.com/pirST/archconf/install"
+//		"github.com/pirST/archconf/programs"
 //	)
 //
 //	func main() {
 //		defer archconf.Apply()
 //
-//		install.App("base-devel")
-//		neovim := install.App("neovim")
+//		programs.App("base-devel")
+//		programs.Apps("git", "neovim")
+//		neovim := programs.App("neovim")
 //		neovim.PostInstall(func(context.Context) error {
 //			return nil
 //		})
-//		install.AUR("paru")
+//		neovim.Ensure(func(context.Context) error {
+//			return nil
+//		})
+//		programs.AUR("paru")
 //	}
 //
 // Apply validates all queued resources, builds a read-only plan, asks for
 // confirmation and applies the changes in stage order. It is intended to be
 // called with defer from the configuration's main function.
 //
-// Resources are registered through the install package or other provider
+// Resources are registered through the programs package or other provider
 // packages. A provider package implements Resource and registers values with
 // Register. Resources never run during configuration construction; they are
 // validated, planned and applied only by Apply/Run.

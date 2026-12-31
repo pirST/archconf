@@ -25,7 +25,7 @@ type HookFunc func(context.Context) error
 // Providers normally create hooks with NewHook and assign a stable ID. Root
 // hooks must use RootHookID so their ID does not depend on registration order.
 // Code in configuration files uses Always, OnStage and the
-// PreInstall/PostInstall methods of install.Package.
+// PreInstall/PostInstall/Ensure methods of programs.Package.
 type Hook struct {
 	// ID identifies the hook when it is executed in an isolated root process.
 	// Provider packages must set a stable, unique ID for their hooks.
@@ -107,7 +107,7 @@ func NewHook(fn HookFunc, opts ...HookOption) Hook {
 // RunHook executes a hook in the current process, or through sudo when the
 // hook requires root. It is intended for provider packages implementing
 // Resource.Apply; configuration code normally uses Always/OnStage or the
-// install package's PreInstall/PostInstall methods.
+// programs package's PreInstall/PostInstall/Ensure methods.
 func (e *Env) RunHook(ctx context.Context, h Hook) error {
 	if err := h.Validate(); err != nil {
 		return err
