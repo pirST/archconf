@@ -12,6 +12,7 @@ import (
 	"os"
 
 	"github.com/pirST/archconf"
+	"github.com/pirST/archconf/config"
 	"github.com/pirST/archconf/env"
 	"github.com/pirST/archconf/programs"
 )
@@ -50,6 +51,14 @@ func main() {
 	// Without ForUser the variable is global; here it is set for the user
 	// running ac (USER is normally set in an interactive session).
 	env.Set("ARCHCONF_EXAMPLE", "1", env.ForUser(os.Getenv("USER")))
+
+	// Configuration files are edited declaratively: Section selects a
+	// section/table/object, Ensure adds or updates one entry, and
+	// AtBeginning/AtEnd controls where a new entry goes. Existing content
+	// outside declared entries is preserved.
+	settings := config.JSON("~/.config/archconf-example/settings.json")
+	settings.Ensure("theme", "dark", config.AtBeginning())
+	settings.Section("editor").Ensure("tab_width", 4, config.AtEnd())
 
 	// AUR targets are built from source as the current user. AURs declares
 	// several packages and Each attaches a hook to each of them.
